@@ -60,3 +60,11 @@ export function normalizarNumero(texto) {
   t = resto.length ? `${inteiro}.${resto.join('')}` : inteiro
   return (negativo ? '-' : '') + t
 }
+
+/** Link do WhatsApp a partir do telefone (assume Brasil quando vier sem o 55). */
+export function linkWhatsapp(telefone) {
+  let n = String(telefone || '').replace(/\D/g, '')
+  if (n.length < 10) return null
+  if (!n.startsWith('55')) n = `55${n}`
+  return `https://wa.me/${n}`
+}

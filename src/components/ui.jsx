@@ -126,7 +126,7 @@ const vazioValor = (v) => v === null || v === undefined || v === false || v === 
  * No cartão: a 1ª coluna vira o título, colunas sem título (ações, etiquetas) vão para o rodapé,
  * e as demais aparecem como "rótulo: valor" em duas colunas.
  */
-export function Tabela({ colunas, linhas, vazio = 'Nenhum registro.', aoClicar, chave = (l) => l.id, rodape }) {
+export function Tabela({ colunas, linhas, vazio = 'Nenhum registro.', aoClicar, chave = (l) => l.id, rodape, rodapeCelular }) {
   if (!linhas.length) return <Vazio>{vazio}</Vazio>
   const [principal, ...demais] = colunas
   const semTitulo = demais.filter((c) => !c.titulo)
@@ -165,7 +165,9 @@ export function Tabela({ colunas, linhas, vazio = 'Nenhum registro.', aoClicar, 
             )}
           </div>
         ))}
-        {rodape && (
+        {rodapeCelular ? (
+          <div className="bg-slate-50 px-4 py-3 sm:px-5">{rodapeCelular}</div>
+        ) : rodape && (
           <div className="overflow-x-auto px-4 py-2 sm:px-5">
             <table className="w-full text-sm">
               <tfoot className="font-semibold">{rodape}</tfoot>
@@ -269,7 +271,7 @@ export function Modal({ titulo, aberto, aoFechar, children, largo }) {
       aria-modal="true"
       aria-label={titulo}
     >
-      <div className={`min-h-dvh w-full bg-white shadow-xl sm:min-h-0 sm:rounded-xl ${largo ? 'sm:max-w-5xl' : 'sm:max-w-xl'}`} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`min-h-dvh w-full min-w-0 max-w-full bg-white shadow-xl sm:min-h-0 sm:rounded-xl ${largo ? 'sm:max-w-5xl' : 'sm:max-w-xl'}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-100 bg-white/95 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur sm:rounded-t-xl sm:px-5 sm:pt-3">
           <h2 className="min-w-0 truncate font-semibold text-slate-800">{titulo}</h2>
           <button className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 sm:h-9 sm:w-9" onClick={aoFechar} aria-label="Fechar">

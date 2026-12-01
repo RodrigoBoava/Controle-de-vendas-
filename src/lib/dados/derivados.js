@@ -5,6 +5,8 @@ import { custearFicha } from '../calc/custos.js'
 import { avaliarProduto, NIVEIS } from '../calc/alertas.js'
 import { analisarPreco, resultadoVenda } from '../calc/precificacao.js'
 import { saldos } from '../calc/estoque.js'
+import { statusPagamento } from '../calc/vendas.js'
+import { hojeISO } from '../formato.js'
 
 export const VAZIO = {
   fornecedores: [],
@@ -20,6 +22,10 @@ export const VAZIO = {
   movimentos_estoque: [],
   estornos: [],
   auditoria: [],
+  clientes: [],
+  vendas: [],
+  venda_itens: [],
+  recebimentos: [],
 }
 
 const ordem = (r) => `${r.data || ''}|${r.criadoEm || ''}`
@@ -212,7 +218,7 @@ export async function carregarEstado(db) {
  */
 export function situacao(state, entidade, id) {
   if (!estaEstornado(state, entidade, id)) return 'ativa'
-  const tabela = entidade === 'compras' ? state.compras : entidade === 'producoes' ? state.producoes : []
+  const tabela = entidade === 'compras' ? state.compras : entidade === 'producoes' ? state.producoes : entidade === 'vendas' ? state.vendas : []
   return tabela.some((x) => x.substituiId === id) ? 'corrigida' : 'excluida'
 }
 
@@ -249,4 +255,35 @@ export function comprasSuspeitas(state, custos = custosVigentes(state)) {
 /** Cadastros em uso (sem arquivados e excluídos), em ordem alfabética — para listas de seleção. */
 export function ativos(lista = []) {
   return lista.filter((x) => !x.excluidoEm && x.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome))
+}
+
+/** Recebimentos válidos (sem os cancelados e sem os de vendas canceladas). */
+export function recebimentosAtivos(state) {
+  const est = estornados(state)
+  return state.recebimentos.filter((r) => !est.has(`recebimentos:${r.id}`) && !est.has(`vendas:${r.vendaId}`))
+}
+
+/** Por venda: recebido, saldo em aberto, situação e a lista de recebimentos. */
+export function financeiroVendas(state, hoje = hojeISO()) {
+  const porVenda = {}
+  for (const r of recebimentosAtivos(state)) (porVenda[r.vendaId] ||= []).push(r)
+  const mapa = {}
+  for (const v of state.vendas) {
+    const recebimentos = (porVenda[v.id] || []).sort((a, b) => `${a.data}${a.criadoEm}`.localeCompare(`${b.data}${b.criadoEm}`))
+    const recebido = recebimentos.reduce((s, r) => s + Number(r.valor), 0)
+    const total = Number(v.valorTotal) || 0
+    mapa[v.id] = { recebido, saldo: Math.max(0, total - recebido), status: statusPagamento({ total, recebido, vencimento: v.vencimento, hoje }), recebimentos }
+  }
+  return mapa
+}
+
+/** Vendas ativas (sem as canceladas/corrigidas), mais recentes primeiro, já com itens e financeiro. */
+export function vendasAtivas(state, fin = financeiroVendas(state)) {
+  const est = estornados(state)
+  const itens = {}
+  for (const i of state.venda_itens) (itens[i.vendaId] ||= []).push(i)
+  return state.vendas
+    .filter((v) => !est.has(`vendas:${v.id}`))
+    .map((v) => ({ ...v, itens: itens[v.id] || [], ...fin[v.id] }))
+    .sort((a, b) => `${b.data}${b.criadoEm}`.localeCompare(`${a.data}${a.criadoEm}`))
 }

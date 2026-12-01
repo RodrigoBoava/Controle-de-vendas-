@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useDados } from '../lib/dados/contexto.jsx'
-import { alertas as calcAlertas, comprasSuspeitas, estornados, saldoMaterias } from '../lib/dados/derivados.js'
+import { alertas as calcAlertas, comprasSuspeitas, estornados, saldoMaterias, vendasAtivas } from '../lib/dados/derivados.js'
 import { carregarExemplo } from '../lib/dados/exemplo.js'
 import { dataFmt, hojeISO, moeda, numero, unidadeFmt } from '../lib/formato.js'
 import { Botao, Card, Indicador, Pagina } from '../components/ui.jsx'
@@ -17,6 +17,11 @@ export default function Painel() {
   // Só matérias-primas em uso (arquivadas e excluídas não entram no alerta).
   const baixo = state.materias_primas.filter((m) => !m.excluidoEm && m.ativo !== false && m.estoqueMinimo && (saldos[m.id] || 0) < m.estoqueMinimo)
   const suspeitas = comprasSuspeitas(state)
+  const vendas = vendasAtivas(state)
+  const vendasMes = vendas.filter((v) => v.data.startsWith(mes))
+  const lucroMes = vendasMes.reduce((s, v) => s + v.valorProdutos - v.desconto - v.custoTotal, 0)
+  const aReceber = vendas.reduce((s, v) => s + v.saldo, 0)
+  const vencido = vendas.filter((v) => v.status === 'vencido').reduce((s, v) => s + v.saldo, 0)
 
   const comprasMes = state.compras.filter((c) => c.data.startsWith(mes) && !est.has(`compras:${c.id}`))
   const prodMes = state.producoes.filter((p) => p.data.startsWith(mes) && !est.has(`producoes:${p.id}`))
@@ -44,6 +49,14 @@ export default function Painel() {
           </Botao>
           <p className="mt-2 text-xs text-slate-500">Para apagar depois: Rastreabilidade → Apagar todos os dados.</p>
         </Card>
+      )}
+
+      {(vendas.length > 0 || state.clientes.length > 0) && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+          <Indicador rotulo="Vendas no mês" valor={moeda(vendasMes.reduce((s, v) => s + v.valorTotal, 0), 2)} detalhe={`${vendasMes.length} vendas`} />
+          <Indicador rotulo="Lucro bruto no mês" valor={moeda(lucroMes, 2)} cor={lucroMes < 0 ? 'text-red-600' : 'text-emerald-700'} detalhe="vendas − custo dos produtos" />
+          <Indicador rotulo="A receber" valor={moeda(aReceber, 2)} cor={vencido > 0 ? 'text-red-600' : aReceber > 0 ? 'text-indigo-700' : 'text-slate-900'} detalhe={vencido > 0 ? `${moeda(vencido, 2)} vencido` : 'nada vencido'} />
+        </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

@@ -22,9 +22,13 @@ const HistoricoCustos = lazy(() => import('./pages/HistoricoCustos.jsx'))
 const Simulador = lazy(() => import('./pages/Simulador.jsx'))
 const Alertas = lazy(() => import('./pages/Alertas.jsx'))
 const Auditoria = lazy(() => import('./pages/Auditoria.jsx'))
+const Clientes = lazy(() => import('./pages/Clientes.jsx'))
+const Vendas = lazy(() => import('./pages/Vendas.jsx'))
+const RelatorioVendas = lazy(() => import('./pages/RelatorioVendas.jsx'))
 
 const MENU = [
   { grupo: 'Visão geral', itens: [['/', 'Painel'], ['/alertas', 'Alertas de margem']] },
+  { grupo: 'Vendas', itens: [['/vendas', 'Vendas'], ['/vendas/relatorio', 'Relatório de vendas'], ['/clientes', 'Clientes']] },
   { grupo: 'Cadastros', itens: [['/produtos', 'Produtos'], ['/materias', 'Matérias-primas'], ['/fornecedores', 'Fornecedores']] },
   { grupo: 'Compras e estoque', itens: [['/compras', 'Compras e notas'], ['/estoque', 'Estoque'], ['/perdas', 'Perdas e desperdício']] },
   { grupo: 'Fabricação', itens: [['/fichas', 'Fichas técnicas'], ['/producao', 'Produção'], ['/custos', 'Calculadora de custos'], ['/folhas', 'Calculadora de folhas']] },
@@ -87,7 +91,7 @@ function Layout() {
                 <NavLink
                   key={para}
                   to={para}
-                  end={para === '/'}
+                  end={para === '/' || para === '/vendas'}
                   className={({ isActive }) => `flex items-center justify-between rounded-lg px-3 py-2.5 text-[15px] lg:px-2 lg:py-1.5 lg:text-sm ${isActive ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 hover:text-white active:bg-slate-800'}`}
                 >
                   {rotulo}
@@ -140,6 +144,9 @@ function Layout() {
               <Routes>
                 <Route path="/" element={<Painel />} />
                 <Route path="/alertas" element={<Alertas />} />
+                <Route path="/vendas" element={<Vendas />} />
+                <Route path="/vendas/relatorio" element={<RelatorioVendas />} />
+                <Route path="/clientes" element={<Clientes />} />
                 <Route path="/produtos" element={<Produtos />} />
                 <Route path="/materias" element={<Materias />} />
                 <Route path="/fornecedores" element={<Fornecedores />} />

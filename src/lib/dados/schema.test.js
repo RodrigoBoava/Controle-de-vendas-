@@ -6,7 +6,7 @@ import { bancoMemoria, _conversao } from './bancos.js'
 import { carregarEstado } from './derivados.js'
 import * as S from './servicos.js'
 
-const ORDEM = ['fornecedores', 'materias_primas', 'produtos', 'compras', 'compra_itens', 'fichas_tecnicas', 'precos_produto', 'producoes', 'perdas', 'movimentos_estoque', 'estornos', 'auditoria']
+const ORDEM = ['fornecedores', 'materias_primas', 'produtos', 'compras', 'compra_itens', 'fichas_tecnicas', 'precos_produto', 'producoes', 'perdas', 'clientes', 'vendas', 'venda_itens', 'recebimentos', 'movimentos_estoque', 'estornos', 'auditoria']
 let pg, st
 
 async function falha(sql) {
@@ -40,6 +40,14 @@ beforeAll(async () => {
   await S.registrarProducao(db, st, { produtoId: prod, pacotes: 5, perdasExtras: [{ materiaId: papel, quantidade: 1 }] })
   st = await carregarEstado(db)
   await S.estornarCompra(db, st, compra.id, 'teste')
+  st = await carregarEstado(db)
+  const cli = await S.salvarCliente(db, { nome: 'Cliente', telefone: '11 99999-0000' })
+  st = await carregarEstado(db)
+  const venda = await S.registrarVenda(db, st, { data: '2026-12-01', clienteId: cli, forma: 'pix', pagamento: 'a_receber', vencimento: '2026-12-15', desconto: 5, frete: 10, itens: [{ produtoId: prod, quantidade: 50, unidade: 'un', precoUnitario: 2 }] })
+  st = await carregarEstado(db)
+  await S.registrarRecebimento(db, st, { vendaId: venda.id, data: '2026-12-02', valor: 50, forma: 'dinheiro' })
+  st = await carregarEstado(db)
+  await S.corrigirVenda(db, st, venda.id, { data: '2026-12-01', clienteId: cli, forma: 'pix', pagamento: 'pago', itens: [{ produtoId: prod, quantidade: 3, unidade: 'pacote', precoUnitario: 43 }] }, 'teste')
   st = await carregarEstado(db)
   const lote = ORDEM.map((t) => ({ tabela: t, linhas: st[t].map(_conversao.paraSnake) }))
   await pg.query('select registrar_lote($1::jsonb)', [JSON.stringify(lote)])
@@ -97,5 +105,19 @@ describe('Schema Supabase', () => {
     expect(erro).toBeTruthy()
     expect((await pg.query('select count(*)::int n from fornecedores')).rows[0].n).toBe(antes)
     expect(await falha(`select registrar_lote('[{"tabela":"pg_user","linhas":[]}]'::jsonb)`)).toContain('não permitida')
+  })
+})
+
+describe('Schema Supabase — vendas', () => {
+  it('vendas, itens e recebimentos são imutáveis', async () => {
+    for (const t of ['vendas', 'venda_itens', 'recebimentos']) {
+      expect(await falha(`update ${t} set criado_em = now()`), t).toContain('imutável')
+    }
+  })
+  it('aceita movimento de estoque do tipo venda e recusa forma de pagamento inválida', async () => {
+    const r = await pg.query("select count(*)::int n from movimentos_estoque where tipo = 'venda'")
+    expect(r.rows[0].n).toBe(2)
+    const v = (await pg.query('select id from vendas limit 1')).rows[0].id
+    expect(await falha(`insert into recebimentos (id, venda_id, data, valor, forma) values (gen_random_uuid(), '${v}', '2026-12-01', 1, 'fiado')`)).toBeTruthy()
   })
 })

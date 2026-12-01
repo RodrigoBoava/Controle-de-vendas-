@@ -7,7 +7,8 @@ import { arred } from '../calc/numeros.js'
 import { hojeISO } from '../formato.js'
 import { VALORES_TIPO } from '../tipos.js'
 import { papelValido, unidadesPorToneladaInformadas } from '../calc/papel.js'
-import { custeioProduto, custosVigentes, estaEstornado, porId, fichaAtual } from './derivados.js'
+import { custeioProduto, custosVigentes, estaEstornado, porId, fichaAtual, financeiroVendas, precoAtual, resultadoProduto } from './derivados.js'
+import { FORMAS_PAGAMENTO } from '../calc/vendas.js'
 
 const novoId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
 const agora = () => new Date().toISOString()
@@ -603,7 +604,9 @@ export function usosDoCadastro(state, tabela, id) {
     add(state.movimentos_estoque.filter((m) => m.materiaId === id).length, 'movimentação(ões) de estoque')
     add(state.perdas.filter((x) => x.materiaId === id).length, 'perda(s)')
   }
+  if (tabela === 'clientes') add(state.vendas.filter((v) => v.clienteId === id).length, 'venda(s)')
   if (tabela === 'produtos') {
+    add(state.venda_itens.filter((i) => i.produtoId === id).length, 'item(ns) de venda')
     add(state.fichas_tecnicas.filter((f) => f.produtoId === id).length, 'ficha(s) técnica(s)')
     add(state.precos_produto.filter((x) => x.produtoId === id).length, 'preço(s)')
     add(state.producoes.filter((x) => x.produtoId === id).length, 'produção(ões)')
@@ -617,7 +620,7 @@ export function usosDoCadastro(state, tabela, id) {
  * (apagaria a origem de valores do histórico): nesse caso, arquive.
  */
 export async function excluirCadastro(db, state, tabela, id) {
-  if (!['fornecedores', 'materias_primas', 'produtos'].includes(tabela)) throw erro('Exclusão não permitida.')
+  if (!['fornecedores', 'materias_primas', 'produtos', 'clientes'].includes(tabela)) throw erro('Exclusão não permitida.')
   const usos = usosDoCadastro(state, tabela, id)
   if (usos.length) throw erro(`Não dá para excluir: já usado em ${usos.join(', ')}. Use "Arquivar" para esconder.`)
   const registro = state[tabela].find((x) => x.id === id)
@@ -630,14 +633,215 @@ export async function excluirCadastro(db, state, tabela, id) {
  * arquivados), mas o registro continua no banco para o histórico não perder a origem.
  */
 export async function excluirCadastroUsado(db, tabela, id) {
-  if (!['fornecedores', 'materias_primas', 'produtos'].includes(tabela)) throw erro('Exclusão não permitida.')
+  if (!['fornecedores', 'materias_primas', 'produtos', 'clientes'].includes(tabela)) throw erro('Exclusão não permitida.')
   await db.alterar(tabela, id, { ativo: false, excluidoEm: agora() })
   await db.inserir('auditoria', [auditoria('excluir', tabela, id, { modo: 'oculto (já usado no histórico)' })])
 }
 
 /** Arquivar (esconder das listas e seleções) ou reativar um cadastro. */
 export async function definirAtivo(db, tabela, id, ativo) {
-  if (!['fornecedores', 'materias_primas', 'produtos'].includes(tabela)) throw erro('Operação não permitida.')
+  if (!['fornecedores', 'materias_primas', 'produtos', 'clientes'].includes(tabela)) throw erro('Operação não permitida.')
   await db.alterar(tabela, id, { ativo })
   await db.inserir('auditoria', [auditoria(ativo ? 'reativar' : 'arquivar', tabela, id, {})])
+}
+
+// ------------------------------------------------------------------- Vendas
+
+export async function salvarCliente(db, c) {
+  if (!c.nome?.trim()) throw erro('Informe o nome do cliente.')
+  const t = (v) => String(v ?? '').trim()
+  const dados = { nome: t(c.nome), documento: t(c.documento), telefone: t(c.telefone), cidade: t(c.cidade), endereco: t(c.endereco), observacoes: t(c.observacoes), ativo: c.ativo !== false }
+  if (c.id) {
+    await db.alterar('clientes', c.id, dados)
+    await db.inserir('auditoria', [auditoria('alterar', 'clientes', c.id, dados)])
+    return c.id
+  }
+  const id = novoId()
+  await db.inserirLote([
+    { tabela: 'clientes', linhas: [{ id, ...dados, criadoEm: agora() }] },
+    { tabela: 'auditoria', linhas: [auditoria('criar', 'clientes', id, dados)] },
+  ])
+  return id
+}
+
+const FORMAS = FORMAS_PAGAMENTO.map((f) => f.value)
+
+/** Preço sugerido de 1 pacote: o do cadastro do produto ou o último preço definido. */
+export function precoPadraoPacote(state, produto) {
+  if (Number(produto?.precoVenda) > 0) return Number(produto.precoVenda)
+  return precoAtual(state, produto?.id)?.preco ?? null
+}
+
+/**
+ * Monta a venda (sem gravar).
+ * venda = { data, clienteId, numero, itens: [{ produtoId, quantidade, unidade: 'pacote'|'un', precoUnitario }],
+ *           desconto, frete, observacao, pagamento: 'pago'|'a_receber', forma, vencimento }
+ */
+function montarVenda(state, v, { substituiId = null, recebimentosAnteriores = [] } = {}) {
+  if (!v.clienteId) throw erro('Escolha o cliente.')
+  if (!v.data) throw erro('Informe a data da venda.')
+  if (!FORMAS.includes(v.forma)) throw erro('Escolha a forma de pagamento.')
+  const linhas = (v.itens || []).filter((i) => i.produtoId || Number(i.quantidade) > 0)
+  if (!linhas.length) throw erro('Adicione pelo menos um produto.')
+  const produtos = porId(state.produtos)
+  const custos = custosVigentes(state)
+  const vendaId = novoId()
+  const criadoEm = agora()
+
+  const itens = linhas.map((l, i) => {
+    const produto = produtos[l.produtoId]
+    if (!produto) throw erro(`Item ${i + 1}: escolha o produto.`)
+    const q = Number(l.quantidade)
+    if (!(q > 0)) throw erro(`Item ${i + 1}: informe a quantidade.`)
+    const preco = Number(l.precoUnitario)
+    if (!(preco >= 0) || l.precoUnitario === '' || l.precoUnitario === null || l.precoUnitario === undefined) throw erro(`Item ${i + 1}: informe o preço.`)
+    const unidade = l.unidade === 'un' ? 'un' : 'pacote'
+    const upp = Number(fichaAtual(state, produto.id)?.unidadesPorPacote) || null
+    if (unidade === 'un' && !upp) throw erro(`Item ${i + 1}: para vender por unidade, a ficha técnica de "${produto.nome}" precisa dizer quantas unidades vão no pacote.`)
+    const quantidadePacotes = unidade === 'un' ? q / upp : q
+    // Custo do momento (fica gravado: o lucro desta venda não muda se o custo mudar depois)
+    const custoPacote = resultadoProduto(state, produto, custos).resultado?.custoReal ?? 0
+    return {
+      id: novoId(),
+      vendaId,
+      produtoId: produto.id,
+      quantidade: q,
+      unidade,
+      unidadesPorPacote: upp,
+      quantidadePacotes: arred(quantidadePacotes, 6),
+      precoUnitario: preco,
+      valorTotal: arred(q * preco, 2),
+      custoUnitario: arred(custoPacote, 6),
+      custoTotal: arred(custoPacote * quantidadePacotes, 2),
+      impostosPct: Number(produto.impostosPct) || 0,
+      despesasVarPct: Number(produto.despesasVarPct) || 0,
+      fretePorPacote: Number(produto.fretePorPacote) || 0,
+      criadoEm,
+    }
+  })
+
+  const valorProdutos = arred(itens.reduce((s, i) => s + i.valorTotal, 0), 2)
+  const desconto = arred(Number(v.desconto) || 0, 2)
+  const frete = arred(Number(v.frete) || 0, 2)
+  if (desconto < 0 || frete < 0) throw erro('Desconto e frete não podem ser negativos.')
+  if (desconto > valorProdutos) throw erro('O desconto é maior que o valor dos produtos.')
+  const valorTotal = arred(valorProdutos - desconto + frete, 2)
+
+  const venda = {
+    id: vendaId,
+    data: v.data,
+    clienteId: v.clienteId,
+    numero: String(v.numero || '').trim(),
+    formaPagamento: v.forma,
+    vencimento: v.pagamento === 'pago' ? null : v.vencimento || null,
+    valorProdutos,
+    desconto,
+    frete,
+    valorTotal,
+    custoTotal: arred(itens.reduce((s, i) => s + i.custoTotal, 0), 2),
+    observacao: String(v.observacao || '').trim(),
+    substituiId,
+    criadoEm,
+  }
+
+  // Recebimentos: os da venda anterior (quando é correção) + o pagamento à vista, se houver.
+  const recebimentos = recebimentosAnteriores.map((r) => ({ id: novoId(), vendaId, data: r.data, valor: r.valor, forma: r.forma, observacao: r.observacao || '', criadoEm }))
+  const jaRecebido = recebimentos.reduce((s, r) => s + Number(r.valor), 0)
+  if (v.pagamento === 'pago' && valorTotal - jaRecebido > 0.005) {
+    recebimentos.push({ id: novoId(), vendaId, data: v.data, valor: arred(valorTotal - jaRecebido, 2), forma: v.forma, observacao: 'Pago na venda', criadoEm })
+  }
+
+  const movs = itens.map((it) => ({
+    id: novoId(),
+    data: v.data,
+    materiaId: null,
+    produtoId: it.produtoId,
+    quantidade: -it.quantidadePacotes,
+    tipo: 'venda',
+    origemTipo: 'vendas',
+    origemId: vendaId,
+    custoUnitario: it.custoUnitario,
+    observacao: `Venda${venda.numero ? ` nº ${venda.numero}` : ''}`,
+    criadoEm,
+  }))
+
+  const lote = [
+    { tabela: 'vendas', linhas: [venda] },
+    { tabela: 'venda_itens', linhas: itens },
+    ...(recebimentos.length ? [{ tabela: 'recebimentos', linhas: recebimentos }] : []),
+    { tabela: 'movimentos_estoque', linhas: movs },
+    { tabela: 'auditoria', linhas: [auditoria(substituiId ? 'corrigir' : 'registrar', 'vendas', vendaId, { clienteId: venda.clienteId, valorTotal, substituiId })] },
+  ]
+  return { lote, venda, itens, recebimentos }
+}
+
+function montarCancelamentoVenda(state, vendaId, motivo) {
+  if (!motivo?.trim()) throw erro('Informe o motivo.')
+  const venda = state.vendas.find((v) => v.id === vendaId)
+  if (!venda) throw erro('Venda não encontrada.')
+  if (estaEstornado(state, 'vendas', vendaId)) throw erro('Esta venda já foi cancelada.')
+  const criadoEm = agora()
+  const est = { id: novoId(), entidade: 'vendas', entidadeId: vendaId, motivo: motivo.trim(), criadoEm }
+  const movs = state.movimentos_estoque
+    .filter((m) => m.origemTipo === 'vendas' && m.origemId === vendaId)
+    .map((m) => ({ ...m, id: novoId(), data: hoje(), quantidade: -m.quantidade, tipo: 'estorno', origemTipo: 'estornos', origemId: est.id, observacao: `Cancelamento da venda: ${est.motivo}`, criadoEm }))
+  return {
+    est,
+    lote: [
+      { tabela: 'estornos', linhas: [est] },
+      { tabela: 'movimentos_estoque', linhas: movs },
+      { tabela: 'auditoria', linhas: [auditoria('estornar', 'vendas', vendaId, { motivo: est.motivo })] },
+    ],
+  }
+}
+
+export async function registrarVenda(db, state, v) {
+  const { lote, venda } = montarVenda(state, v)
+  await db.inserirLote(lote)
+  return venda
+}
+
+/** Cancela a venda: devolve os pacotes ao estoque. Fica no histórico com o motivo. */
+export async function cancelarVenda(db, state, vendaId, motivo) {
+  const { lote, est } = montarCancelamentoVenda(state, vendaId, motivo)
+  await db.inserirLote(lote)
+  return est
+}
+
+/** Corrige uma venda: cancela a original e grava a nova versão, levando os pagamentos já recebidos. */
+export async function corrigirVenda(db, state, vendaId, v, motivo) {
+  const cancel = montarCancelamentoVenda(state, vendaId, motivo || 'Correção')
+  const fin = financeiroVendas(state)[vendaId]
+  const { lote, venda } = montarVenda(state, v, { substituiId: vendaId, recebimentosAnteriores: fin?.recebimentos || [] })
+  await db.inserirLote([...cancel.lote, ...lote])
+  return venda
+}
+
+export async function registrarRecebimento(db, state, { vendaId, data, valor, forma, observacao }) {
+  const venda = state.vendas.find((v) => v.id === vendaId)
+  if (!venda || estaEstornado(state, 'vendas', vendaId)) throw erro('Venda não encontrada ou cancelada.')
+  const v = arred(Number(valor), 2)
+  if (!(v > 0)) throw erro('Informe o valor recebido.')
+  if (!FORMAS.includes(forma)) throw erro('Escolha a forma de pagamento.')
+  if (!data) throw erro('Informe a data do recebimento.')
+  const saldo = financeiroVendas(state)[vendaId]?.saldo ?? venda.valorTotal
+  if (v > saldo + 0.005) throw erro(`O valor é maior que o saldo em aberto (${saldo.toFixed(2).replace('.', ',')}).`)
+  const r = { id: novoId(), vendaId, data, valor: v, forma, observacao: String(observacao || '').trim(), criadoEm: agora() }
+  await db.inserirLote([
+    { tabela: 'recebimentos', linhas: [r] },
+    { tabela: 'auditoria', linhas: [auditoria('receber', 'recebimentos', r.id, r)] },
+  ])
+  return r
+}
+
+export async function cancelarRecebimento(db, state, recebimentoId, motivo) {
+  if (!motivo?.trim()) throw erro('Informe o motivo.')
+  if (!state.recebimentos.some((r) => r.id === recebimentoId)) throw erro('Recebimento não encontrado.')
+  if (estaEstornado(state, 'recebimentos', recebimentoId)) throw erro('Este recebimento já foi cancelado.')
+  const est = { id: novoId(), entidade: 'recebimentos', entidadeId: recebimentoId, motivo: motivo.trim(), criadoEm: agora() }
+  await db.inserirLote([
+    { tabela: 'estornos', linhas: [est] },
+    { tabela: 'auditoria', linhas: [auditoria('estornar', 'recebimentos', recebimentoId, { motivo: est.motivo })] },
+  ])
+  return est
 }

@@ -1,3 +1,4 @@
+import { hojeISO } from '../formato.js'
 // Dados de EXEMPLO (fictícios) para testar o sistema no modo local.
 // Produtos e preços de venda vêm do site da Nobre; custos são inventados.
 
@@ -52,4 +53,16 @@ export async function carregarExemplo(db) {
   })
   st = await carregarEstado(db)
   await S.registrarProducao(db, st, { produtoId: o25, data: '2026-11-10', pacotes: 60 })
+
+  // Clientes e vendas
+  const c1 = await S.salvarCliente(db, { nome: 'Pizzaria Bella Napoli (exemplo)', telefone: '15 99999-0001', cidade: 'Ibiúna' })
+  const c2 = await S.salvarCliente(db, { nome: 'Restaurante Sabor da Serra (exemplo)', telefone: '15 99999-0002', cidade: 'Piedade' })
+  st = await carregarEstado(db)
+  await S.registrarVenda(db, st, { data: '2026-11-12', clienteId: c1, forma: 'pix', pagamento: 'pago', itens: [{ produtoId: o25, quantidade: 20, unidade: 'pacote', precoUnitario: 40 }] })
+  st = await carregarEstado(db)
+  await S.registrarVenda(db, st, { data: '2026-11-25', clienteId: c2, forma: 'boleto', pagamento: 'a_receber', vencimento: '2026-11-30', itens: [{ produtoId: o30, quantidade: 15, unidade: 'pacote', precoUnitario: 43 }, { produtoId: redonda, quantidade: 10, unidade: 'pacote', precoUnitario: 48 }] })
+  st = await carregarEstado(db)
+  const v3 = await S.registrarVenda(db, st, { data: hojeISO(), clienteId: c1, forma: 'dinheiro', pagamento: 'a_receber', itens: [{ produtoId: redonda, quantidade: 8, unidade: 'pacote', precoUnitario: 48 }] })
+  st = await carregarEstado(db)
+  await S.registrarRecebimento(db, st, { vendaId: v3.id, data: hojeISO(), valor: 200, forma: 'dinheiro' })
 }

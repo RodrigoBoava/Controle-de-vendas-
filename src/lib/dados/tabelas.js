@@ -4,7 +4,7 @@
 // HISTÓRICO -> só aceita INSERT. Nada é alterado nem apagado.
 //              Correções são feitas com ESTORNO (um novo registro que anula o anterior).
 
-export const CADASTRO = ['fornecedores', 'materias_primas', 'produtos', 'configuracoes']
+export const CADASTRO = ['fornecedores', 'materias_primas', 'produtos', 'configuracoes', 'clientes']
 
 export const HISTORICO = [
   'compras',
@@ -16,6 +16,9 @@ export const HISTORICO = [
   'movimentos_estoque',
   'estornos',
   'auditoria',
+  'vendas',
+  'venda_itens',
+  'recebimentos',
 ]
 
 export const TODAS = [...CADASTRO, ...HISTORICO]
