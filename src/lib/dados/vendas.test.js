@@ -13,7 +13,7 @@ beforeEach(async () => {
   cli = await S.salvarCliente(db, { nome: 'Pizzaria Bella' })
   prod = await S.salvarProduto(db, { nome: 'Caixa Redonda', custoBase: 27.3, precoVenda: 48, impostosPct: 6 })
   await recarregar()
-  await S.salvarFicha(db, st, { produtoId: prod, unidadesPorPacote: 25, itens: [{ tipo: 'custo', categoria: 'outros', descricao: 'x', valorPorPacote: 0 }] })
+  await S.salvarFicha(db, st, { produtoId: prod, unidadesPorPacote: 25, itens: [{ tipo: 'custo', categoria: 'outros', descricao: 'x', valorPorPacote: 0.5 }] })
   await recarregar()
 })
 
@@ -124,5 +124,15 @@ describe('vendas', () => {
     expect(rel.formas).toEqual([{ forma: 'pix', valor: 450 }])
     const semana = rel.fatias.find((f) => f.inicio <= '2026-12-01' && f.fim >= '2026-12-01')
     expect(semana.pacotes).toBe(10)
+  })
+})
+
+describe('ficha técnica: custo adicional', () => {
+  it('exige o valor por pacote e aceita "0,50" já convertido', async () => {
+    await expect(S.salvarFicha(db, st, { produtoId: prod, unidadesPorPacote: 25, itens: [{ tipo: 'custo', categoria: 'energia', descricao: '', valorPorPacote: '' }] })).rejects.toThrow('quanto custa por pacote')
+    await S.salvarFicha(db, st, { produtoId: prod, unidadesPorPacote: 25, itens: [{ tipo: 'custo', categoria: 'energia', descricao: 'Luz', valorPorPacote: '0.50' }] })
+    await recarregar()
+    const f = st.fichas_tecnicas.filter((x) => x.produtoId === prod).sort((a, b) => b.versao - a.versao)[0]
+    expect(f.itens[0].valorPorPacote).toBe(0.5)
   })
 })

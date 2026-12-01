@@ -2,7 +2,7 @@
 // transação, o registro principal + movimentações de estoque + auditoria.
 
 import { calcularCompra } from '../calc/compras.js'
-import { custoProducao } from '../calc/custos.js'
+import { custoProducao, rotuloCategoria } from '../calc/custos.js'
 import { arred } from '../calc/numeros.js'
 import { hojeISO } from '../formato.js'
 import { VALORES_TIPO } from '../tipos.js'
@@ -147,7 +147,9 @@ export async function salvarFicha(db, state, { produtoId, unidadesPorPacote, ite
   const materias = porId(state.materias_primas)
   const limpos = itens.map((l, i) => {
     if (l.tipo === 'custo') {
-      if (!(Number(l.valorPorPacote) >= 0)) throw erro(`Linha ${i + 1}: valor por pacote inválido.`)
+      if (l.valorPorPacote === '' || l.valorPorPacote === null || l.valorPorPacote === undefined || !(Number(l.valorPorPacote) > 0)) {
+        throw erro(`Custo adicional "${l.descricao || rotuloCategoria(l.categoria)}" (linha ${i + 1}): informe quanto custa por pacote, em reais. Ex.: 0,50. Se não tem custo, remova a linha.`)
+      }
       return { tipo: 'custo', categoria: l.categoria || 'outros', descricao: l.descricao || '', valorPorPacote: Number(l.valorPorPacote) }
     }
     const m = materias[l.materiaId]

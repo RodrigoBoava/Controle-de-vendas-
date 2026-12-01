@@ -80,7 +80,11 @@ export default function FichaTecnica() {
   const setLinha = (i, campos) => setEditando({ ...editando, itens: editando.itens.map((l, j) => (j === i ? { ...l, ...campos } : l)) })
 
   async function salvar() {
-    const itens = editando.itens.map((l) => (l.tipo === 'custo' ? l : { ...l, tipo: materias[l.materiaId]?.tipo === 'papel' ? 'papel' : 'material' }))
+    const itens = editando.itens.map((linha) => {
+      const l = { ...linha }
+      delete l._novo // marca só da tela (foca o campo de valor da linha nova)
+      return l.tipo === 'custo' ? l : { ...l, tipo: materias[l.materiaId]?.tipo === 'papel' ? 'papel' : 'material' }
+    })
     await executar((db, st) => salvarFicha(db, st, { produtoId, ...editando, itens }), 'Nova versão da ficha técnica salva.')
     setEditando(null)
   }
@@ -133,11 +137,21 @@ export default function FichaTecnica() {
                       <Campo rotulo="Tipo de custo" className="sm:col-span-3">
                         <Selecao vazio={null} opcoes={CATEGORIAS} value={l.categoria} onChange={(e) => setLinha(i, { categoria: e.target.value })} />
                       </Campo>
-                      <Campo rotulo="Descrição" className="sm:col-span-4">
-                        <Entrada value={l.descricao || ''} onChange={(e) => setLinha(i, { descricao: e.target.value })} />
+                      <Campo rotulo="Descrição (opcional)" className="sm:col-span-4">
+                        <Entrada value={l.descricao || ''} onChange={(e) => setLinha(i, { descricao: e.target.value })} placeholder="Ex.: luz da máquina, ajudante" />
                       </Campo>
-                      <Campo rotulo="Valor por pacote (R$)" className="sm:col-span-4">
-                        <Numero value={l.valorPorPacote} onChange={(v) => setLinha(i, { valorPorPacote: v })} />
+                      <Campo rotulo="Quanto custa por pacote *" className="sm:col-span-4" ajuda={Number(l.valorPorPacote) > 0 ? `Soma ${moeda(Number(l.valorPorPacote), 2)} ao custo de cada pacote` : 'Digite o valor em reais. Ex.: 0,50'}>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-medium text-slate-500">R$</span>
+                          <Numero
+                            className={`pl-10 font-semibold ${Number(l.valorPorPacote) > 0 ? '' : 'border-amber-400 bg-amber-50'}`}
+                            value={l.valorPorPacote}
+                            onChange={(v) => setLinha(i, { valorPorPacote: v })}
+                            placeholder="0,00"
+                            autoFocus={!!l._novo}
+                            aria-label="Valor do custo adicional por pacote, em reais"
+                          />
+                        </div>
                       </Campo>
                     </>
                   ) : (
@@ -195,7 +209,7 @@ export default function FichaTecnica() {
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <Botao variante="fantasma" onClick={() => setEditando({ ...editando, itens: [...editando.itens, { tipo: 'custo', categoria: 'energia', descricao: '', valorPorPacote: '' }] })}>
+              <Botao variante="fantasma" onClick={() => setEditando({ ...editando, itens: [...editando.itens, { tipo: 'custo', categoria: 'energia', descricao: '', valorPorPacote: '', _novo: true }] })}>
                 + Custo adicional (energia, mão de obra…)
               </Botao>
             </div>
