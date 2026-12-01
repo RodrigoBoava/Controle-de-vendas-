@@ -1,0 +1,613 @@
+// Operações do sistema. Toda operação que mexe em histórico grava, numa só
+// transação, o registro principal + movimentações de estoque + auditoria.
+
+import { calcularCompra } from '../calc/compras.js'
+import { custoProducao } from '../calc/custos.js'
+import { arred } from '../calc/numeros.js'
+import { papelValido, unidadesPorToneladaInformadas } from '../calc/papel.js'
+import { custeioProduto, custosVigentes, estaEstornado, porId, fichaAtual } from './derivados.js'
+
+const novoId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
+const agora = () => new Date().toISOString()
+const hoje = () => new Date().toISOString().slice(0, 10)
+
+function erro(msg) {
+  const e = new Error(msg)
+  e.validacao = true
+  return e
+}
+
+function auditoria(acao, entidade, entidadeId, dados) {
+  return { id: novoId(), acao, entidade, entidadeId, dados, criadoEm: agora() }
+}
+
+// ---------------------------------------------------------------- Cadastros
+
+const UNIDADES_BASE = ['un', 'kg', 'm', 'l']
+
+export async function salvarFornecedor(db, f) {
+  if (!f.nome?.trim()) throw erro('Informe o nome do fornecedor.')
+  const dados = { nome: f.nome.trim(), documento: f.documento || '', telefone: f.telefone || '', cidade: f.cidade || '', observacoes: f.observacoes || '', ativo: f.ativo !== false }
+  if (f.id) {
+    await db.alterar('fornecedores', f.id, dados)
+    await db.inserir('auditoria', [auditoria('alterar', 'fornecedores', f.id, dados)])
+    return f.id
+  }
+  const id = novoId()
+  await db.inserirLote([
+    { tabela: 'fornecedores', linhas: [{ id, ...dados, criadoEm: agora() }] },
+    { tabela: 'auditoria', linhas: [auditoria('criar', 'fornecedores', id, dados)] },
+  ])
+  return id
+}
+
+export async function salvarMateria(db, state, m) {
+  if (!m.nome?.trim()) throw erro('Informe o nome da matéria-prima.')
+  const tipo = m.tipo || 'outro'
+  const dados = {
+    nome: m.nome.trim(),
+    tipo,
+    // Papel: unidade-base 'folha' (retangular) ou 'disco' (já cortado, pelo diâmetro).
+    unidadeBase: tipo === 'papel' ? (m.unidadeBase === 'disco' ? 'disco' : 'folha') : UNIDADES_BASE.includes(m.unidadeBase) ? m.unidadeBase : 'un',
+    larguraCm: tipo === 'papel' && m.unidadeBase !== 'disco' && Number(m.larguraCm) > 0 ? Number(m.larguraCm) : null,
+    alturaCm: tipo === 'papel' && m.unidadeBase !== 'disco' && Number(m.alturaCm) > 0 ? Number(m.alturaCm) : null,
+    diametroCm: tipo === 'papel' && m.unidadeBase === 'disco' && Number(m.diametroCm) > 0 ? Number(m.diametroCm) : null,
+    espessuraMm: tipo === 'papel' && Number(m.espessuraMm) > 0 ? Number(m.espessuraMm) : null,
+    // Como vem do fornecedor: pacotes por tonelada × unidades por pacote (opcional)
+    pacotesPorTonelada: tipo === 'papel' && Number(m.pacotesPorTonelada) > 0 ? Number(m.pacotesPorTonelada) : null,
+    unidadesPorPacote: tipo === 'papel' && Number(m.unidadesPorPacote) > 0 ? Number(m.unidadesPorPacote) : null,
+    // O peso vem de folhas/discos por tonelada OU da gramatura (um dos dois).
+    folhasPorTonelada: tipo === 'papel' && unidadesPorToneladaInformadas(m) > 0 ? unidadesPorToneladaInformadas(m) : null,
+    gramatura: tipo === 'papel' && !(unidadesPorToneladaInformadas(m) > 0) && Number(m.gramatura) > 0 ? Number(m.gramatura) : null,
+    estoqueMinimo: Number(m.estoqueMinimo) || 0,
+    ativo: m.ativo !== false,
+  }
+  if (tipo === 'papel' && !papelValido(dados)) {
+    throw erro('Para papel, informe quantas folhas/discos vêm por tonelada (ou pacotes por tonelada e unidades por pacote). Sem isso, informe medidas e gramatura.')
+  }
+  if (m.id) {
+    const atual = state.materias_primas.find((x) => x.id === m.id)
+    const usada = state.compra_itens.some((i) => i.materiaId === m.id)
+    const mudouFisico = atual && ['tipo', 'unidadeBase', 'larguraCm', 'alturaCm', 'diametroCm', 'gramatura', 'folhasPorTonelada', 'unidadesPorPacote', 'espessuraMm'].some((k) => String(atual[k] ?? '') !== String(dados[k] ?? ''))
+    if (usada && mudouFisico) {
+      throw erro('Esta matéria-prima já tem compras registradas: tipo, unidade, medidas, espessura e folhas por tonelada não podem mudar (isso alteraria custos antigos). Cadastre uma nova matéria-prima.')
+    }
+    await db.alterar('materias_primas', m.id, dados)
+    await db.inserir('auditoria', [auditoria('alterar', 'materias_primas', m.id, dados)])
+    return m.id
+  }
+  const id = novoId()
+  await db.inserirLote([
+    { tabela: 'materias_primas', linhas: [{ id, ...dados, criadoEm: agora() }] },
+    { tabela: 'auditoria', linhas: [auditoria('criar', 'materias_primas', id, dados)] },
+  ])
+  return id
+}
+
+export async function salvarProduto(db, p) {
+  if (!p.nome?.trim()) throw erro('Informe o nome do produto.')
+  const n = (v) => (v === '' || v === null || v === undefined ? null : Number(v))
+  const dados = {
+    nome: p.nome.trim(),
+    codigo: p.codigo || '',
+    categoria: p.categoria || '',
+    impostosPct: n(p.impostosPct) ?? 0,
+    despesasVarPct: n(p.despesasVarPct) ?? 0,
+    fretePorPacote: n(p.fretePorPacote) ?? 0,
+    margemMinimaPct: n(p.margemMinimaPct),
+    margemCriticaPct: n(p.margemCriticaPct),
+    margemAlvoPct: n(p.margemAlvoPct),
+    ativo: p.ativo !== false,
+  }
+  if (dados.margemCriticaPct !== null && dados.margemMinimaPct !== null && dados.margemCriticaPct > dados.margemMinimaPct) {
+    throw erro('A margem crítica deve ser menor ou igual à margem mínima.')
+  }
+  if (dados.margemAlvoPct !== null && dados.margemMinimaPct !== null && dados.margemAlvoPct < dados.margemMinimaPct) {
+    throw erro('A margem desejada deve ser maior ou igual à margem mínima.')
+  }
+  if (p.id) {
+    await db.alterar('produtos', p.id, dados)
+    await db.inserir('auditoria', [auditoria('alterar', 'produtos', p.id, dados)])
+    return p.id
+  }
+  const id = novoId()
+  await db.inserirLote([
+    { tabela: 'produtos', linhas: [{ id, ...dados, criadoEm: agora() }] },
+    { tabela: 'auditoria', linhas: [auditoria('criar', 'produtos', id, dados)] },
+  ])
+  return id
+}
+
+// ------------------------------------------------------------ Ficha técnica
+
+/** Cada alteração cria uma NOVA versão. Produções antigas apontam para a versão usada. */
+export async function salvarFicha(db, state, { produtoId, unidadesPorPacote, itens, observacao }) {
+  if (!produtoId) throw erro('Produto não informado.')
+  if (!(Number(unidadesPorPacote) > 0)) throw erro('Informe quantas unidades vão em cada pacote.')
+  if (!itens?.length) throw erro('A ficha técnica precisa de pelo menos um item.')
+  const materias = porId(state.materias_primas)
+  const limpos = itens.map((l, i) => {
+    if (l.tipo === 'custo') {
+      if (!(Number(l.valorPorPacote) >= 0)) throw erro(`Linha ${i + 1}: valor por pacote inválido.`)
+      return { tipo: 'custo', categoria: l.categoria || 'outros', descricao: l.descricao || '', valorPorPacote: Number(l.valorPorPacote) }
+    }
+    const m = materias[l.materiaId]
+    if (!m) throw erro(`Linha ${i + 1}: escolha a matéria-prima.`)
+    if (m.tipo === 'papel') {
+      if (m.unidadeBase === 'disco') {
+        // Disco já vem cortado: 1 peça por "folha"; informa-se quantos discos vão em cada unidade.
+        return { tipo: 'papel', materiaId: m.id, pecasPorFolha: 1, pecasPorUnidade: Number(l.pecasPorUnidade) || 1, desperdicioPct: Number(l.desperdicioPct) || 0 }
+      }
+      if (!(Number(l.pecasPorFolha) > 0)) throw erro(`Linha ${i + 1}: informe quantas peças saem de uma folha.`)
+      return { tipo: 'papel', materiaId: m.id, pecasPorFolha: Number(l.pecasPorFolha), pecasPorUnidade: Number(l.pecasPorUnidade) || 1, desperdicioPct: Number(l.desperdicioPct) || 0 }
+    }
+    if (!(Number(l.quantidadePorPacote) > 0)) throw erro(`Linha ${i + 1}: informe a quantidade por pacote.`)
+    return { tipo: 'material', materiaId: m.id, quantidadePorPacote: Number(l.quantidadePorPacote), desperdicioPct: Number(l.desperdicioPct) || 0 }
+  })
+  const atual = fichaAtual(state, produtoId)
+  const ficha = {
+    id: novoId(),
+    produtoId,
+    versao: (atual?.versao || 0) + 1,
+    unidadesPorPacote: Number(unidadesPorPacote),
+    itens: limpos,
+    observacao: observacao || '',
+    criadoEm: agora(),
+  }
+  await db.inserirLote([
+    { tabela: 'fichas_tecnicas', linhas: [ficha] },
+    { tabela: 'auditoria', linhas: [auditoria('nova_versao', 'fichas_tecnicas', ficha.id, { produtoId, versao: ficha.versao })] },
+  ])
+  return ficha
+}
+
+// ------------------------------------------------------------------ Preços
+
+/** Novo preço de venda. Guarda o custo vigente no momento (base dos alertas). */
+export async function definirPreco(db, state, { produtoId, preco, data, motivo }) {
+  if (!(Number(preco) > 0)) throw erro('Informe um preço de venda maior que zero.')
+  const custeio = custeioProduto(state, produtoId)
+  if (!custeio) throw erro('Cadastre a ficha técnica antes de definir o preço.')
+  if (!custeio.completo) throw erro('A ficha técnica tem matérias-primas sem compra registrada; o custo ainda não é confiável.')
+  const registro = {
+    id: novoId(),
+    produtoId,
+    preco: Number(preco),
+    data: data || hoje(),
+    custoReferencia: arred(custeio.custoPorPacote, 6),
+    fichaId: custeio.ficha.id,
+    motivo: motivo || '',
+    criadoEm: agora(),
+  }
+  await db.inserirLote([
+    { tabela: 'precos_produto', linhas: [registro] },
+    { tabela: 'auditoria', linhas: [auditoria('definir_preco', 'precos_produto', registro.id, registro)] },
+  ])
+  return registro
+}
+
+// ------------------------------------------------------------------ Compras
+
+function montarCompra(state, compra) {
+  if (!compra.fornecedorId) throw erro('Escolha o fornecedor.')
+  if (!compra.data) throw erro('Informe a data da compra.')
+  if (!compra.itens?.length) throw erro('Adicione pelo menos um item.')
+  compra.itens.forEach((it, i) => {
+    if (!it.materiaId) throw erro(`Item ${i + 1}: escolha a matéria-prima.`)
+    if (!(Number(it.quantidade) > 0)) throw erro(`Item ${i + 1}: quantidade deve ser maior que zero.`)
+    if (!(Number(it.precoUnitario) >= 0)) throw erro(`Item ${i + 1}: preço inválido.`)
+  })
+  const materias = porId(state.materias_primas)
+  const calc = calcularCompra(compra, materias)
+  calc.itens.forEach((it, i) => {
+    const porPeso = (v, f) => Number(v) && (f === 'kg' || f === 't')
+    if ((porPeso(it.freteValor, it.freteForma) || porPeso(it.ipiValor, it.ipiForma)) && !(it.pesoKg > 0)) {
+      throw erro(`Item ${i + 1}: frete/IPI por kg ou tonelada precisa do peso do item. Use "total" ou "%".`)
+    }
+  })
+  const compraId = novoId()
+  const criadoEm = agora()
+  const cab = {
+    id: compraId,
+    fornecedorId: compra.fornecedorId,
+    data: compra.data,
+    numeroNf: compra.numeroNf || '',
+    frete: Number(compra.frete) || 0,
+    outrasDespesas: Number(compra.outrasDespesas) || 0,
+    desconto: Number(compra.desconto) || 0,
+    metodoRateio: compra.metodoRateio || 'valor',
+    valorMercadoria: arred(calc.valorMercadoria, 2),
+    valorTotal: arred(calc.valorTotal, 2),
+    observacao: compra.observacao || '',
+    criadoEm,
+  }
+  const itens = calc.itens.map((it) => ({
+    id: novoId(),
+    compraId,
+    materiaId: it.materiaId,
+    quantidade: Number(it.quantidade),
+    unidade: it.unidade || it.materia.unidadeBase,
+    fator: Number(it.fator) || 1,
+    precoUnitario: Number(it.precoUnitario),
+    quantidadeBase: arred(it.quantidadeBase, 6),
+    pesoKg: arred(it.pesoKg, 6),
+    valorMercadoria: arred(it.valorMercadoria, 2),
+    freteValor: Number(it.freteValor) || 0,
+    freteForma: it.freteForma || 'total',
+    freteItem: arred(it.freteItem, 2),
+    ipiValor: Number(it.ipiValor) || 0,
+    ipiForma: it.ipiForma || '%',
+    ipiItem: arred(it.ipiItem, 2),
+    rateioFrete: it.rateio.frete,
+    rateioOutras: it.rateio.outrasDespesas,
+    rateioDesconto: it.rateio.desconto,
+    custoTotal: arred(it.custoTotal, 2),
+    custoUnitarioBase: arred(it.custoUnitarioBase, 6),
+    custoPorKg: it.custoPorKg === null ? null : arred(it.custoPorKg, 6),
+    criadoEm,
+  }))
+  const movs = itens.map((it) => ({
+    id: novoId(),
+    data: compra.data,
+    materiaId: it.materiaId,
+    produtoId: null,
+    quantidade: it.quantidadeBase,
+    tipo: 'compra',
+    origemTipo: 'compras',
+    origemId: compraId,
+    custoUnitario: it.custoUnitarioBase,
+    observacao: `NF ${cab.numeroNf || 's/n'}`,
+    criadoEm,
+  }))
+  const lote = [
+    { tabela: 'compras', linhas: [cab] },
+    { tabela: 'compra_itens', linhas: itens },
+    { tabela: 'movimentos_estoque', linhas: movs },
+    { tabela: 'auditoria', linhas: [auditoria('registrar', 'compras', compraId, { ...cab, itens: itens.length })] },
+  ]
+  return { lote, resultado: { compra: cab, itens } }
+}
+
+export async function registrarCompra(db, state, compra) {
+  const { lote, resultado } = montarCompra(state, compra)
+  await db.inserirLote(lote)
+  return resultado
+}
+
+/** Estorno: não apaga a compra; grava o estorno e devolve o estoque. */
+function montarEstornoCompra(state, compraId, motivo) {
+  if (!motivo?.trim()) throw erro('Informe o motivo do estorno.')
+  if (estaEstornado(state, 'compras', compraId)) throw erro('Esta compra já foi estornada.')
+  const itens = state.compra_itens.filter((i) => i.compraId === compraId)
+  const criadoEm = agora()
+  const est = { id: novoId(), entidade: 'compras', entidadeId: compraId, motivo: motivo.trim(), criadoEm }
+  const movs = itens.map((it) => ({
+    id: novoId(),
+    data: hoje(),
+    materiaId: it.materiaId,
+    produtoId: null,
+    quantidade: -it.quantidadeBase,
+    tipo: 'estorno',
+    origemTipo: 'estornos',
+    origemId: est.id,
+    custoUnitario: it.custoUnitarioBase,
+    observacao: `Estorno da compra: ${est.motivo}`,
+    criadoEm,
+  }))
+  const lote = [
+    { tabela: 'estornos', linhas: [est] },
+    { tabela: 'movimentos_estoque', linhas: movs },
+    { tabela: 'auditoria', linhas: [auditoria('estornar', 'compras', compraId, { motivo: est.motivo })] },
+  ]
+  return { lote, resultado: est }
+}
+
+export async function estornarCompra(db, state, compraId, motivo) {
+  const { lote, resultado } = montarEstornoCompra(state, compraId, motivo)
+  await db.inserirLote(lote)
+  return resultado
+}
+
+/**
+ * Corrigir (editar) uma compra: estorna a original e grava a versão corrigida,
+ * tudo numa única transação. A original continua no histórico, marcada como corrigida.
+ */
+export async function corrigirCompra(db, state, compraId, novaCompra, motivo) {
+  const est = montarEstornoCompra(state, compraId, motivo || 'Correção da compra')
+  const nova = montarCompra(state, novaCompra)
+  nova.lote.find((l) => l.tabela === 'compras').linhas[0].substituiId = compraId
+  await db.inserirLote([...est.lote, ...nova.lote])
+  return nova.resultado
+}
+
+// ----------------------------------------------------------------- Produção
+
+/**
+ * Registra produção com o custo VIGENTE (retrato gravado — nunca muda depois).
+ *  pacotes: pacotes produzidos (incluindo os refugados)
+ *  pacotesRefugados: pacotes perdidos/defeituosos
+ *  perdasExtras: [{ materiaId, quantidade, motivo }] consumo acima do previsto na ficha
+ */
+function montarProducao(state, { produtoId, data, pacotes, pacotesRefugados = 0, perdasExtras = [], observacao }) {
+  const p = Number(pacotes)
+  const ref = Number(pacotesRefugados) || 0
+  if (!produtoId) throw erro('Escolha o produto.')
+  if (!(p > 0)) throw erro('Informe a quantidade de pacotes produzidos.')
+  if (ref < 0 || ref > p) throw erro('Pacotes refugados deve estar entre 0 e o total produzido.')
+  const dataP = data || hoje()
+  // Custo vigente NA DATA da produção (compras até essa data).
+  const custos = custosVigentes(state, { ateData: dataP })
+  const custeio = custeioProduto(state, produtoId, { custos })
+  if (!custeio) throw erro('Este produto não tem ficha técnica.')
+  if (!custeio.completo) throw erro(`Custo incompleto: ${custeio.pendencias.join('; ')}`)
+
+  const prod = custoProducao(custeio, p)
+  const materias = porId(state.materias_primas)
+  const producaoId = novoId()
+  const criadoEm = agora()
+
+  const perdas = perdasExtras
+    .filter((x) => x.materiaId && Number(x.quantidade) > 0)
+    .map((x) => {
+      const cu = custos[x.materiaId]?.custoUnitarioBase || 0
+      return {
+        id: novoId(),
+        data: dataP,
+        materiaId: x.materiaId,
+        produtoId: null,
+        producaoId,
+        quantidade: Number(x.quantidade),
+        unidade: materias[x.materiaId]?.unidadeBase || 'un',
+        motivo: x.motivo || 'Perda na produção',
+        custoUnitario: arred(cu, 6),
+        custoTotal: arred(cu * Number(x.quantidade), 2),
+        criadoEm,
+      }
+    })
+  const custoPerdas = perdas.reduce((s, x) => s + x.custoTotal, 0)
+  const bons = p - ref
+  const custoTotalReal = prod.custoTotal + custoPerdas
+
+  const registro = {
+    id: producaoId,
+    data: dataP,
+    produtoId,
+    fichaId: custeio.ficha.id,
+    fichaVersao: custeio.ficha.versao,
+    pacotes: p,
+    pacotesRefugados: ref,
+    pacotesBons: bons,
+    custoPorPacotePrevisto: arred(custeio.custoPorPacote, 6),
+    custoMateriais: arred(prod.custoMateriais, 2),
+    custoDesperdicioPrevisto: arred(prod.custoDesperdicio, 2),
+    custoAdicionais: arred(prod.custoAdicionais, 2),
+    custoPerdasExtras: arred(custoPerdas, 2),
+    custoTotal: arred(custoTotalReal, 2),
+    custoPorPacoteReal: bons > 0 ? arred(custoTotalReal / bons, 6) : null,
+    // Retrato completo do cálculo: cada linha com custo unitário e a compra de origem.
+    detalhe: custeio.linhas.map((l) => ({
+      tipo: l.tipo,
+      materiaId: l.materiaId || null,
+      nome: l.nome,
+      unidade: l.unidade,
+      quantidadePorPacote: l.quantidadeLiquida + l.quantidadeDesperdicio,
+      desperdicioPct: l.desperdicioPct || 0,
+      custoUnitario: l.custoUnitario,
+      custoPorPacote: l.custo,
+      origem: l.origem || null,
+    })),
+    observacao: observacao || '',
+    criadoEm,
+  }
+
+  const movs = [
+    ...prod.consumo.map((c) => ({
+      id: novoId(),
+      data: dataP,
+      materiaId: c.materiaId,
+      produtoId: null,
+      quantidade: -arred(c.quantidade, 6),
+      tipo: 'producao_consumo',
+      origemTipo: 'producoes',
+      origemId: producaoId,
+      custoUnitario: custos[c.materiaId]?.custoUnitarioBase ?? null,
+      observacao: '',
+      criadoEm,
+    })),
+    ...perdas.map((x) => ({
+      id: novoId(),
+      data: dataP,
+      materiaId: x.materiaId,
+      produtoId: null,
+      quantidade: -x.quantidade,
+      tipo: 'perda',
+      origemTipo: 'perdas',
+      origemId: x.id,
+      custoUnitario: x.custoUnitario,
+      observacao: x.motivo,
+      criadoEm,
+    })),
+  ]
+  if (bons > 0) {
+    movs.push({
+      id: novoId(),
+      data: dataP,
+      materiaId: null,
+      produtoId,
+      quantidade: bons,
+      tipo: 'producao_entrada',
+      origemTipo: 'producoes',
+      origemId: producaoId,
+      custoUnitario: registro.custoPorPacoteReal,
+      observacao: '',
+      criadoEm,
+    })
+  }
+  const lote = [
+    { tabela: 'producoes', linhas: [registro] },
+    { tabela: 'perdas', linhas: perdas },
+    { tabela: 'movimentos_estoque', linhas: movs },
+    { tabela: 'auditoria', linhas: [auditoria('registrar', 'producoes', producaoId, { produtoId, pacotes: p, custoTotal: registro.custoTotal })] },
+  ]
+  return { lote, resultado: registro }
+}
+
+export async function registrarProducao(db, state, dados) {
+  const { lote, resultado } = montarProducao(state, dados)
+  await db.inserirLote(lote)
+  return resultado
+}
+
+function montarEstornoProducao(state, producaoId, motivo) {
+  if (!motivo?.trim()) throw erro('Informe o motivo do estorno.')
+  if (estaEstornado(state, 'producoes', producaoId)) throw erro('Esta produção já foi estornada.')
+  const criadoEm = agora()
+  const est = { id: novoId(), entidade: 'producoes', entidadeId: producaoId, motivo: motivo.trim(), criadoEm }
+  const perdaIds = new Set(state.perdas.filter((x) => x.producaoId === producaoId).map((x) => x.id))
+  const originais = state.movimentos_estoque.filter((m) => (m.origemTipo === 'producoes' && m.origemId === producaoId) || (m.origemTipo === 'perdas' && perdaIds.has(m.origemId)))
+  const movs = originais.map((m) => ({
+    ...m,
+    id: novoId(),
+    data: hoje(),
+    quantidade: -m.quantidade,
+    tipo: 'estorno',
+    origemTipo: 'estornos',
+    origemId: est.id,
+    observacao: `Estorno da produção: ${est.motivo}`,
+    criadoEm,
+  }))
+  const estPerdas = [...perdaIds].map((id) => ({ id: novoId(), entidade: 'perdas', entidadeId: id, motivo: `Estorno da produção: ${est.motivo}`, criadoEm }))
+  const lote = [
+    { tabela: 'estornos', linhas: [est, ...estPerdas] },
+    { tabela: 'movimentos_estoque', linhas: movs },
+    { tabela: 'auditoria', linhas: [auditoria('estornar', 'producoes', producaoId, { motivo: est.motivo })] },
+  ]
+  return { lote, resultado: est }
+}
+
+export async function estornarProducao(db, state, producaoId, motivo) {
+  const { lote, resultado } = montarEstornoProducao(state, producaoId, motivo)
+  await db.inserirLote(lote)
+  return resultado
+}
+
+/** Corrigir (editar) uma produção: estorna a original e grava a corrigida, numa só transação. */
+export async function corrigirProducao(db, state, producaoId, dados, motivo) {
+  const est = montarEstornoProducao(state, producaoId, motivo || 'Correção da produção')
+  const nova = montarProducao(state, dados)
+  nova.lote.find((l) => l.tabela === 'producoes').linhas[0].substituiId = producaoId
+  await db.inserirLote([...est.lote, ...nova.lote])
+  return nova.resultado
+}
+
+// ------------------------------------------------------- Perdas e ajustes
+
+/** Perda avulsa (ex.: papel molhado no estoque, pacotes danificados). */
+export async function registrarPerda(db, state, { materiaId, produtoId, quantidade, motivo, data }) {
+  const q = Number(quantidade)
+  if (!materiaId && !produtoId) throw erro('Escolha a matéria-prima ou o produto.')
+  if (!(q > 0)) throw erro('Quantidade deve ser maior que zero.')
+  if (!motivo?.trim()) throw erro('Informe o motivo da perda.')
+  const dataPerda = data || hoje()
+  const custos = custosVigentes(state, { ateData: dataPerda })
+  const cu = materiaId ? custos[materiaId]?.custoUnitarioBase || 0 : custeioProduto(state, produtoId, { custos })?.custoPorPacote || 0
+  const criadoEm = agora()
+  const perda = {
+    id: novoId(),
+    data: dataPerda,
+    materiaId: materiaId || null,
+    produtoId: produtoId || null,
+    producaoId: null,
+    quantidade: q,
+    unidade: materiaId ? state.materias_primas.find((m) => m.id === materiaId)?.unidadeBase : 'pacote',
+    motivo: motivo.trim(),
+    custoUnitario: arred(cu, 6),
+    custoTotal: arred(cu * q, 2),
+    criadoEm,
+  }
+  await db.inserirLote([
+    { tabela: 'perdas', linhas: [perda] },
+    {
+      tabela: 'movimentos_estoque',
+      linhas: [{ id: novoId(), data: perda.data, materiaId: perda.materiaId, produtoId: perda.produtoId, quantidade: -q, tipo: 'perda', origemTipo: 'perdas', origemId: perda.id, custoUnitario: perda.custoUnitario, observacao: perda.motivo, criadoEm }],
+    },
+    { tabela: 'auditoria', linhas: [auditoria('registrar', 'perdas', perda.id, perda)] },
+  ])
+  return perda
+}
+
+/** Ajuste de inventário: grava a diferença entre o contado e o saldo do sistema. */
+export async function ajustarEstoque(db, { materiaId, produtoId, diferenca, motivo, data }) {
+  const d = Number(diferenca)
+  if (!d) throw erro('A diferença não pode ser zero.')
+  if (!motivo?.trim()) throw erro('Informe o motivo do ajuste.')
+  const criadoEm = agora()
+  const mov = { id: novoId(), data: data || hoje(), materiaId: materiaId || null, produtoId: produtoId || null, quantidade: d, tipo: 'ajuste', origemTipo: null, origemId: null, custoUnitario: null, observacao: motivo.trim(), criadoEm }
+  await db.inserirLote([
+    { tabela: 'movimentos_estoque', linhas: [mov] },
+    { tabela: 'auditoria', linhas: [auditoria('ajuste_estoque', 'movimentos_estoque', mov.id, mov)] },
+  ])
+  return mov
+}
+
+/** Excluir (estornar) uma perda avulsa. Perdas de produção são excluídas junto com a produção. */
+export async function estornarPerda(db, state, perdaId, motivo) {
+  if (!motivo?.trim()) throw erro('Informe o motivo.')
+  const perda = state.perdas.find((x) => x.id === perdaId)
+  if (!perda) throw erro('Perda não encontrada.')
+  if (perda.producaoId) throw erro('Esta perda faz parte de uma produção: exclua ou corrija a produção.')
+  if (estaEstornado(state, 'perdas', perdaId)) throw erro('Esta perda já foi excluída.')
+  const criadoEm = agora()
+  const est = { id: novoId(), entidade: 'perdas', entidadeId: perdaId, motivo: motivo.trim(), criadoEm }
+  const movs = state.movimentos_estoque
+    .filter((m) => m.origemTipo === 'perdas' && m.origemId === perdaId)
+    .map((m) => ({ ...m, id: novoId(), data: hoje(), quantidade: -m.quantidade, tipo: 'estorno', origemTipo: 'estornos', origemId: est.id, observacao: `Estorno da perda: ${est.motivo}`, criadoEm }))
+  await db.inserirLote([
+    { tabela: 'estornos', linhas: [est] },
+    { tabela: 'movimentos_estoque', linhas: movs },
+    { tabela: 'auditoria', linhas: [auditoria('estornar', 'perdas', perdaId, { motivo: est.motivo })] },
+  ])
+  return est
+}
+
+// ------------------------------------------------- Exclusão de cadastros
+
+/** Onde um cadastro é usado. Lista vazia = pode ser excluído de verdade. */
+export function usosDoCadastro(state, tabela, id) {
+  const usos = []
+  const add = (n, rotulo) => n && usos.push(`${n} ${rotulo}`)
+  if (tabela === 'fornecedores') add(state.compras.filter((c) => c.fornecedorId === id).length, 'compra(s)')
+  if (tabela === 'materias_primas') {
+    add(state.compra_itens.filter((i) => i.materiaId === id).length, 'item(ns) de compra')
+    add(state.fichas_tecnicas.filter((f) => (f.itens || []).some((l) => l.materiaId === id)).length, 'ficha(s) técnica(s)')
+    add(state.movimentos_estoque.filter((m) => m.materiaId === id).length, 'movimentação(ões) de estoque')
+    add(state.perdas.filter((x) => x.materiaId === id).length, 'perda(s)')
+  }
+  if (tabela === 'produtos') {
+    add(state.fichas_tecnicas.filter((f) => f.produtoId === id).length, 'ficha(s) técnica(s)')
+    add(state.precos_produto.filter((x) => x.produtoId === id).length, 'preço(s)')
+    add(state.producoes.filter((x) => x.produtoId === id).length, 'produção(ões)')
+    add(state.movimentos_estoque.filter((m) => m.produtoId === id).length, 'movimentação(ões) de estoque')
+  }
+  return usos
+}
+
+/**
+ * Exclui um cadastro que nunca foi usado. Se já foi usado, não pode sumir
+ * (apagaria a origem de valores do histórico): nesse caso, arquive.
+ */
+export async function excluirCadastro(db, state, tabela, id) {
+  if (!['fornecedores', 'materias_primas', 'produtos'].includes(tabela)) throw erro('Exclusão não permitida.')
+  const usos = usosDoCadastro(state, tabela, id)
+  if (usos.length) throw erro(`Não dá para excluir: já usado em ${usos.join(', ')}. Use "Arquivar" para esconder.`)
+  const registro = state[tabela].find((x) => x.id === id)
+  await db.excluir(tabela, id)
+  await db.inserir('auditoria', [auditoria('excluir', tabela, id, { nome: registro?.nome })])
+}
+
+/** Arquivar (esconder das listas e seleções) ou reativar um cadastro. */
+export async function definirAtivo(db, tabela, id, ativo) {
+  if (!['fornecedores', 'materias_primas', 'produtos'].includes(tabela)) throw erro('Operação não permitida.')
+  await db.alterar(tabela, id, { ativo })
+  await db.inserir('auditoria', [auditoria(ativo ? 'reativar' : 'arquivar', tabela, id, {})])
+}

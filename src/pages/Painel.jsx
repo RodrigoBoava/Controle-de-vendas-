@@ -1,0 +1,91 @@
+import { Link } from 'react-router-dom'
+import { useDados } from '../lib/dados/contexto.jsx'
+import { alertas as calcAlertas, estornados, saldoMaterias } from '../lib/dados/derivados.js'
+import { carregarExemplo } from '../lib/dados/exemplo.js'
+import { moeda, numero, unidadeFmt } from '../lib/formato.js'
+import { Botao, Card, Indicador, Pagina } from '../components/ui.jsx'
+import { CartaoAlerta } from './Alertas.jsx'
+
+const mesAtual = () => new Date().toISOString().slice(0, 7)
+
+export default function Painel() {
+  const { state, executar, modo } = useDados()
+  const est = estornados(state)
+  const mes = mesAtual()
+  const lista = calcAlertas(state).filter((a) => a.nivel)
+  const saldos = saldoMaterias(state)
+  const baixo = state.materias_primas.filter((m) => m.estoqueMinimo && (saldos[m.id] || 0) < m.estoqueMinimo)
+
+  const comprasMes = state.compras.filter((c) => c.data.startsWith(mes) && !est.has(`compras:${c.id}`))
+  const prodMes = state.producoes.filter((p) => p.data.startsWith(mes) && !est.has(`producoes:${p.id}`))
+  const perdasMes = state.perdas.filter((x) => x.data.startsWith(mes) && !est.has(`perdas:${x.id}`))
+
+  const vazio = !state.produtos.length && !state.materias_primas.length && !state.fornecedores.length
+  const passos = [
+    ['Cadastre fornecedores', '/fornecedores', state.fornecedores.length > 0],
+    ['Cadastre as matérias-primas (papel com medidas e gramatura)', '/materias', state.materias_primas.length > 0],
+    ['Registre as compras / notas fiscais', '/compras', state.compras.length > 0],
+    ['Cadastre os produtos', '/produtos', state.produtos.length > 0],
+    ['Monte a ficha técnica de cada produto', '/fichas', state.fichas_tecnicas.length > 0],
+    ['Defina os preços de venda', '/precos', state.precos_produto.length > 0],
+    ['Registre a produção', '/producao', state.producoes.length > 0],
+  ]
+  const pendentes = passos.filter((p) => !p[2])
+
+  return (
+    <Pagina titulo="Painel" descricao="Resumo da fábrica e alertas de margem.">
+      {vazio && modo === 'local' && (
+        <Card>
+          <p className="text-sm text-slate-600">O sistema está vazio. Para conhecer as telas, você pode carregar dados de exemplo (fictícios) neste navegador.</p>
+          <Botao className="mt-3" variante="secundario" onClick={() => executar((db) => carregarExemplo(db), 'Dados de exemplo carregados.')}>
+            Carregar dados de exemplo
+          </Botao>
+          <p className="mt-2 text-xs text-slate-500">Para apagar depois: Rastreabilidade → Apagar todos os dados.</p>
+        </Card>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Indicador rotulo="Compras no mês" valor={moeda(comprasMes.reduce((s, c) => s + c.valorTotal, 0), 2)} detalhe={`${comprasMes.length} notas`} />
+        <Indicador rotulo="Produção no mês" valor={`${numero(prodMes.reduce((s, p) => s + p.pacotesBons, 0))} pct`} detalhe={`custo ${moeda(prodMes.reduce((s, p) => s + p.custoTotal, 0), 2)}`} />
+        <Indicador rotulo="Perdas no mês" valor={moeda(perdasMes.reduce((s, x) => s + (x.custoTotal || 0), 0), 2)} cor="text-red-600" />
+        <Indicador rotulo="Alertas de margem" valor={lista.length} cor={lista.length ? 'text-red-600' : 'text-emerald-600'} detalhe={lista.length ? 'revisar preços' : 'tudo dentro da meta'} />
+      </div>
+
+      {pendentes.length > 0 && !vazio && (
+        <Card titulo="Próximos passos da configuração">
+          <ol className="space-y-1 text-sm">
+            {passos.map(([t, l, ok], i) => (
+              <li key={t} className={ok ? 'text-slate-400 line-through' : ''}>
+                {i + 1}. <Link to={l} className={ok ? '' : 'text-indigo-600 underline'}>{t}</Link>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+
+      {lista.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="font-semibold text-slate-800">Alertas de reajuste</h2>
+          {lista.map((a) => (
+            <CartaoAlerta key={a.produto.id} a={a} />
+          ))}
+        </div>
+      )}
+
+      {baixo.length > 0 && (
+        <Card titulo="Estoque abaixo do mínimo">
+          <ul className="space-y-1 text-sm">
+            {baixo.map((m) => (
+              <li key={m.id} className="flex justify-between">
+                <span>{m.nome}</span>
+                <span className="text-red-600">
+                  {numero(saldos[m.id] || 0, 1)} / mín. {numero(m.estoqueMinimo)} {unidadeFmt(m.unidadeBase)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </Pagina>
+  )
+}
