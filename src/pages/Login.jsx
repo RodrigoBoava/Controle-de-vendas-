@@ -13,7 +13,12 @@ export default function Login() {
     setEnviando(true)
     setErro('')
     const { error } = await supabase.auth.signInWithPassword({ email, password: senha })
-    if (error) setErro(/fetch|network/i.test(error.message) ? 'Sem conexão com o servidor. Verifique a internet e tente de novo.' : 'E-mail ou senha incorretos.')
+    if (error) {
+      if (/fetch|network/i.test(error.message)) setErro('Sem conexão com o servidor. Verifique a internet e tente de novo.')
+      else if (error.status === 401 || /api key/i.test(error.message)) setErro('Chave do Supabase inválida na configuração do site (VITE_SUPABASE_ANON_KEY). Corrija na Vercel e faça Redeploy.')
+      else if (/not confirmed/i.test(error.message)) setErro('E-mail ainda não confirmado. Confirme o usuário no Supabase (Authentication → Users).')
+      else setErro('E-mail ou senha incorretos.')
+    }
     setEnviando(false)
   }
 

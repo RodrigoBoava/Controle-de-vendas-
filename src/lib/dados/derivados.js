@@ -232,3 +232,16 @@ export function movimentosAtivos(state) {
     return true
   })
 }
+
+/**
+ * Matérias-primas cuja compra vigente parece lançada na unidade errada:
+ * o insumo vem em pacote, mas a compra entrou em unidades soltas e somou menos de 1 pacote
+ * (ex.: 100 "un" a R$ 49,80 quando eram 100 pacotes de 250 envelopes).
+ */
+export function comprasSuspeitas(state, custos = custosVigentes(state)) {
+  const itens = porId(state.compra_itens)
+  return state.materias_primas
+    .filter((m) => !m.excluidoEm && m.ativo !== false && m.tipo !== 'papel' && Number(m.unidadesPorPacote) > 1)
+    .map((m) => ({ materia: m, item: itens[custos[m.id]?.origem?.itemId], origem: custos[m.id]?.origem }))
+    .filter(({ materia, item }) => item && item.unidade !== 'pacote' && !(Number(item.fator) > 1) && Number(item.quantidadeBase) < Number(materia.unidadesPorPacote))
+}

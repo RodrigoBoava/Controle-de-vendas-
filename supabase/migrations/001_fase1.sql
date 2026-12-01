@@ -18,7 +18,7 @@ create table if not exists fornecedores (
 create table if not exists materias_primas (
   id uuid primary key,
   nome text not null,
-  tipo text not null check (tipo in ('papel', 'plastico', 'outro')),
+  tipo text not null check (tipo in ('papel', 'envelope', 'plastico', 'tinta', 'cola', 'etiqueta', 'caixa', 'outro')),
   unidade_base text not null,
   largura_cm numeric,
   altura_cm numeric,
@@ -222,7 +222,7 @@ create or replace function travar_materia_usada() returns trigger
 language plpgsql as $$
 begin
   if exists (select 1 from compra_itens where materia_id = old.id) and
-     (new.tipo is distinct from old.tipo or new.unidade_base is distinct from old.unidade_base or
+     ((new.tipo is distinct from old.tipo and (new.tipo = 'papel' or old.tipo = 'papel')) or new.unidade_base is distinct from old.unidade_base or
       new.largura_cm is distinct from old.largura_cm or new.altura_cm is distinct from old.altura_cm or
       new.gramatura is distinct from old.gramatura or new.folhas_por_tonelada is distinct from old.folhas_por_tonelada or
       new.espessura_mm is distinct from old.espessura_mm or new.diametro_cm is distinct from old.diametro_cm or

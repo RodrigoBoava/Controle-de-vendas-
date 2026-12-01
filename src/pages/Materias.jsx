@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { TIPOS_MATERIA, tipoInfo } from '../lib/tipos.js'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { salvarMateria } from '../lib/dados/servicos.js'
-import { custosVigentes, saldoMaterias } from '../lib/dados/derivados.js'
+import { comprasSuspeitas, custosVigentes, saldoMaterias } from '../lib/dados/derivados.js'
 import { pesoFolhaKg, folhasPorKg, folhasPorTonelada, gramaturaEquivalente, papelValido, unidadesPorToneladaInformadas, areaFolhaM2 } from '../lib/calc/papel.js'
 import { moeda, numero, dataFmt, unidadeFmt } from '../lib/formato.js'
 import AcoesCadastro from '../components/AcoesCadastro.jsx'
@@ -34,11 +35,7 @@ function dadosPapel(form) {
 }
 
 const nomeUn = (m) => (m.unidadeBase === 'disco' ? 'disco' : m.unidadeBase === 'folha' ? 'folha' : m.unidadeBase)
-const TIPOS = [
-  { value: 'papel', label: 'Papel (folhas ou discos)' },
-  { value: 'plastico', label: 'Plástico' },
-  { value: 'outro', label: 'Outro insumo' },
-]
+const TIPOS = TIPOS_MATERIA.map(({ value, label }) => ({ value, label }))
 const UNIDADES = [
   { value: 'un', label: 'Unidade (un)' },
   { value: 'kg', label: 'Quilo (kg)' },
@@ -53,6 +50,18 @@ export default function Materias() {
   const custos = custosVigentes(state)
   const saldos = saldoMaterias(state)
   const usada = (id) => state.compra_itens.some((i) => i.materiaId === id)
+  const [busca, setBusca] = useState('')
+  const [filtroTipo, setFiltroTipo] = useState('')
+
+  const visiveis = [...state.materias_primas].filter((x) => !x.excluidoEm && (verArquivados || x.ativo !== false))
+  const tiposEmUso = TIPOS_MATERIA.filter((t) => visiveis.some((m) => m.tipo === t.value))
+  const termo = busca.trim().toLowerCase()
+  const linhas = visiveis
+    .filter((m) => (!filtroTipo || m.tipo === filtroTipo) && (!termo || m.nome.toLowerCase().includes(termo)))
+    .sort((a, b) => a.nome.localeCompare(b.nome))
+
+  const suspeitas = new Set(comprasSuspeitas(state, custos).map((x) => x.materia.id))
+  const compraSuspeita = (m) => suspeitas.has(m.id)
 
   async function salvar() {
     const dados = form.tipo === 'papel' ? dadosPapel(form) : form
@@ -65,13 +74,36 @@ export default function Materias() {
   return (
     <Pagina titulo="Matérias-primas" descricao="Papel, plástico e demais insumos. O custo vigente vem sempre da compra mais recente (frete e despesas já rateados)." acoes={<Botao onClick={() => setForm(NOVO)}>+ Nova matéria-prima</Botao>}>
       <Card acoes={<Alternar rotulo="Mostrar matérias-primas arquivadas" marcado={verArquivados} aoMudar={setVerArquivados} />}>
+        {visiveis.length > 0 && (
+          <div className="mb-4 space-y-3">
+            <Entrada type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome…" aria-label="Buscar matéria-prima" />
+            {tiposEmUso.length > 1 && (
+              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+                {[{ value: '', curto: 'Todos' }, ...tiposEmUso].map((t) => {
+                  const n = t.value ? visiveis.filter((m) => m.tipo === t.value).length : visiveis.length
+                  const ativo = filtroTipo === t.value
+                  return (
+                    <button
+                      key={t.value || 'todos'}
+                      type="button"
+                      onClick={() => setFiltroTipo(t.value)}
+                      className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium ${ativo ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}
+                    >
+                      {t.curto} <span className={ativo ? 'text-indigo-200' : 'text-slate-400'}>{n}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
         <Tabela
-          linhas={[...state.materias_primas].filter((x) => !x.excluidoEm && (verArquivados || x.ativo !== false)).sort((a, b) => a.nome.localeCompare(b.nome))}
+          linhas={linhas}
           aoClicar={(m) => setForm(abrir(m))}
-          vazio="Nenhuma matéria-prima cadastrada. Comece pelo papel."
+          vazio={visiveis.length ? 'Nenhuma matéria-prima com esse filtro.' : 'Nenhuma matéria-prima cadastrada. Comece pelo papel.'}
           colunas={[
             { titulo: 'Nome', valor: (m) => m.nome },
-            { titulo: 'Tipo', valor: (m) => <Etiqueta cor={m.tipo === 'papel' ? 'azul' : 'cinza'}>{m.tipo}</Etiqueta> },
+            { titulo: 'Tipo', valor: (m) => <Etiqueta cor={tipoInfo(m.tipo).cor}>{tipoInfo(m.tipo).curto}</Etiqueta> },
             {
               titulo: 'Especificação',
               valor: (m) =>
@@ -102,6 +134,7 @@ export default function Materias() {
                   <span className={baixo ? 'font-semibold text-red-600' : ''}>
                     {numero(s, 2)} {unidadeFmt(m.unidadeBase)}
                     {m.tipo === 'papel' && <span className="block text-xs text-slate-400">{numero(s * pesoFolhaKg(m), 1)} kg</span>}
+                    {m.tipo !== 'papel' && m.unidadesPorPacote > 1 && s > 0 && <span className="block text-xs text-slate-400">≈ {numero(s / m.unidadesPorPacote, 1)} pacotes</span>}
                   </span>
                 )
               },
@@ -114,6 +147,11 @@ export default function Materias() {
                   <span>
                     <strong>{moeda(custos[m.id].custoUnitarioBase, 4)}</strong> / {nomeUn(m)}
                     {m.unidadesPorPacote > 0 && <span className="block text-xs text-slate-500">{moeda(custos[m.id].custoUnitarioBase * m.unidadesPorPacote, 2)} / pacote do fornecedor</span>}
+                    {compraSuspeita(m) && (
+                      <span className="mt-1 block" title="A última compra entrou em unidades soltas e menos de 1 pacote. Se eram pacotes, edite a compra em Compras e notas e escolha a unidade &quot;pacotes&quot;.">
+                        <Etiqueta cor="vermelho">confira a compra: unidade?</Etiqueta>
+                      </span>
+                    )}
                   </span>
                 ) : (
                   <Etiqueta cor="amarelo">sem compra</Etiqueta>
@@ -133,7 +171,18 @@ export default function Materias() {
               <Entrada value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Papel Paraná 110" autoFocus />
             </Campo>
             <Campo rotulo="Tipo">
-              <Selecao vazio={null} opcoes={TIPOS} value={form.tipo} disabled={travado} onChange={(e) => setForm({ ...form, tipo: e.target.value, unidadeBase: e.target.value === 'papel' ? 'disco' : 'un' })} />
+              <Selecao
+                vazio={null}
+                opcoes={travado ? TIPOS.filter((t) => t.value !== 'papel') : TIPOS}
+                value={form.tipo}
+                disabled={travado && form.tipo === 'papel'}
+                onChange={(e) => {
+                  const t = e.target.value
+                  // Já com compras: só muda a classificação; a unidade fica como está.
+                  if (travado) setForm({ ...form, tipo: t })
+                  else setForm({ ...form, tipo: t, unidadeBase: t === 'papel' ? 'disco' : form.tipo === 'papel' ? 'un' : form.unidadeBase })
+                }}
+              />
             </Campo>
             {form.tipo !== 'papel' ? (
               <Campo rotulo="Unidade de controle">
@@ -237,7 +286,7 @@ export default function Materias() {
                 <input type="checkbox" checked={form.ativo !== false} onChange={(e) => setForm({ ...form, ativo: e.target.checked })} /> Ativa
               </label>
             )}
-            {travado && <p className="text-xs text-amber-700 sm:col-span-2">Esta matéria-prima já tem compras: tipo, unidade, medidas, espessura e folhas por tonelada ficam travados para não alterar custos antigos. Se o papel mudou, cadastre um novo.</p>}
+            {travado && <p className="text-xs text-amber-700 sm:col-span-2">Esta matéria-prima já tem compras: unidade, medidas, espessura, quantidade por pacote e folhas por tonelada ficam travadas para não alterar custos antigos. O tipo ainda pode ser trocado (menos de/para papel). Se o material mudou, cadastre um novo.</p>}
             <div className="flex justify-end gap-2 sm:col-span-2">
               <Botao variante="secundario" onClick={() => setForm(null)}>
                 Cancelar

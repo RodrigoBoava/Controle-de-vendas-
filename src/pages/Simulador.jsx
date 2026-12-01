@@ -6,7 +6,7 @@ import { simularCenario, compararCenarios } from '../lib/calc/simulador.js'
 import { moeda, numero, pctFmt } from '../lib/formato.js'
 import { Botao, Campo, Card, Entrada, Etiqueta, Numero, Pagina, Selecao, Vazio } from '../components/ui.jsx'
 
-const AJUSTES_ZERO = { papelPct: '', plasticoPct: '', outrosMateriaisPct: '', energiaPct: '', maoDeObraPct: '', fretePct: '', desperdicioPct: '' }
+const AJUSTES_ZERO = { papelPct: '', plasticoPct: '', envelopePct: '', outrosMateriaisPct: '', energiaPct: '', maoDeObraPct: '', fretePct: '', desperdicioPct: '' }
 
 function cenariosPadrao(preco) {
   const p = Number(preco) || 0
@@ -81,10 +81,11 @@ export default function Simulador() {
       {base?.completo && (
         <>
           <Card titulo="Variações de custo (em relação a hoje)">
-            <div className="grid gap-4 sm:grid-cols-4 lg:grid-cols-8">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-8">
               {[
                 ['papelPct', 'Papel (%)'],
                 ['plasticoPct', 'Plástico (%)'],
+                ['envelopePct', 'Envelope (%)'],
                 ['outrosMateriaisPct', 'Outros insumos (%)'],
                 ['energiaPct', 'Energia (%)'],
                 ['maoDeObraPct', 'Mão de obra (%)'],

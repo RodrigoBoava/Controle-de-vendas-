@@ -5,6 +5,7 @@ import { calcularCompra } from '../calc/compras.js'
 import { custoProducao } from '../calc/custos.js'
 import { arred } from '../calc/numeros.js'
 import { hojeISO } from '../formato.js'
+import { VALORES_TIPO } from '../tipos.js'
 import { papelValido, unidadesPorToneladaInformadas } from '../calc/papel.js'
 import { custeioProduto, custosVigentes, estaEstornado, porId, fichaAtual } from './derivados.js'
 
@@ -45,7 +46,7 @@ export async function salvarFornecedor(db, f) {
 
 export async function salvarMateria(db, state, m) {
   if (!m.nome?.trim()) throw erro('Informe o nome da matéria-prima.')
-  const tipo = m.tipo || 'outro'
+  const tipo = VALORES_TIPO.includes(m.tipo) ? m.tipo : 'outro'
   const dados = {
     nome: m.nome.trim(),
     tipo,
@@ -71,7 +72,9 @@ export async function salvarMateria(db, state, m) {
   if (m.id) {
     const atual = state.materias_primas.find((x) => x.id === m.id)
     const usada = state.compra_itens.some((i) => i.materiaId === m.id)
-    const mudouFisico = atual && ['tipo', 'unidadeBase', 'larguraCm', 'alturaCm', 'diametroCm', 'gramatura', 'folhasPorTonelada', 'unidadesPorPacote', 'espessuraMm'].some((k) => String(atual[k] ?? '') !== String(dados[k] ?? ''))
+    // Trocar o tipo entre insumos que não são papel (ex.: outro -> envelope) é só uma classificação.
+    const mudouTipoPapel = atual && atual.tipo !== dados.tipo && (atual.tipo === 'papel' || dados.tipo === 'papel')
+    const mudouFisico = atual && (mudouTipoPapel || ['unidadeBase', 'larguraCm', 'alturaCm', 'diametroCm', 'gramatura', 'folhasPorTonelada', 'unidadesPorPacote', 'espessuraMm'].some((k) => String(atual[k] ?? '') !== String(dados[k] ?? '')))
     if (usada && mudouFisico) {
       throw erro('Esta matéria-prima já tem compras registradas: tipo, unidade, medidas, espessura e folhas por tonelada não podem mudar (isso alteraria custos antigos). Cadastre uma nova matéria-prima.')
     }

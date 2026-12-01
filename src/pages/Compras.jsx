@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { tipoInfo } from '../lib/tipos.js'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { registrarCompra, estornarCompra, corrigirCompra, salvarFornecedor } from '../lib/dados/servicos.js'
 import { porId, situacao } from '../lib/dados/derivados.js'
@@ -22,7 +23,6 @@ const FORMAS_IPI = [
   { value: 'total', label: 'R$ total do item' },
 ]
 const temPeso = (m) => m?.tipo === 'papel' || m?.unidadeBase === 'kg'
-const TIPO_ROT = { papel: 'papel', plastico: 'plástico', outro: 'insumo' }
 const PLURAL = { disco: 'discos', folha: 'folhas', un: 'unidades', kg: 'kg', m: 'metros', l: 'litros', pacote: 'pacotes', tonelada: 'toneladas', embalagem: 'embalagens', unidade: 'unidades', metro: 'metros', litro: 'litros' }
 const plural = (n) => PLURAL[n] || `${n}s`
 const nomeUnPlural = (m) => plural(nomeUn(m) === 'un' ? 'un' : nomeUn(m))
@@ -262,7 +262,7 @@ function NovaCompra({ inicial, aoFechar, executar, state }) {
                   {/* o quê */}
                   <Campo rotulo="O que você comprou *" className="sm:col-span-12">
                     <Selecao
-                      opcoes={ativos.map((x) => ({ value: x.id, label: `${x.nome} · ${TIPO_ROT[x.tipo] || x.tipo}${x.unidadesPorPacote > 0 ? ` · pacote com ${numero(x.unidadesPorPacote)} ${nomeUnPlural(x)}` : ''}` }))}
+                      opcoes={ativos.map((x) => ({ value: x.id, label: `${x.nome} · ${tipoInfo(x.tipo).curto.toLowerCase()}${x.unidadesPorPacote > 0 ? ` · pacote com ${numero(x.unidadesPorPacote)} ${nomeUnPlural(x)}` : ''}` }))}
                       value={it.materiaId}
                       onChange={(e) => {
                         const nm = materias[e.target.value]

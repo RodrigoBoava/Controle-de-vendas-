@@ -54,13 +54,6 @@ function Layout() {
     window.scrollTo(0, 0)
   }, [pathname])
 
-  // O aviso some sozinho depois de alguns segundos (erros ficam mais tempo).
-  useEffect(() => {
-    if (!aviso) return
-    const t = setTimeout(() => setAviso(null), aviso.tipo === 'erro' ? 8000 : 3500)
-    return () => clearTimeout(t)
-  }, [aviso, setAviso])
-
   if (supabase && sessao === undefined) {
     return (
       <div className="flex min-h-dvh items-center justify-center">

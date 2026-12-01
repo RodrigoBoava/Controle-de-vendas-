@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom'
 import { useDados } from '../lib/dados/contexto.jsx'
-import { alertas as calcAlertas, estornados, saldoMaterias } from '../lib/dados/derivados.js'
+import { alertas as calcAlertas, comprasSuspeitas, estornados, saldoMaterias } from '../lib/dados/derivados.js'
 import { carregarExemplo } from '../lib/dados/exemplo.js'
-import { hojeISO, moeda, numero, unidadeFmt } from '../lib/formato.js'
+import { dataFmt, hojeISO, moeda, numero, unidadeFmt } from '../lib/formato.js'
 import { Botao, Card, Indicador, Pagina } from '../components/ui.jsx'
 import { CartaoAlerta } from './Alertas.jsx'
 
@@ -14,7 +14,9 @@ export default function Painel() {
   const mes = mesAtual()
   const lista = calcAlertas(state).filter((a) => a.nivel)
   const saldos = saldoMaterias(state)
-  const baixo = state.materias_primas.filter((m) => m.estoqueMinimo && (saldos[m.id] || 0) < m.estoqueMinimo)
+  // Só matérias-primas em uso (arquivadas e excluídas não entram no alerta).
+  const baixo = state.materias_primas.filter((m) => !m.excluidoEm && m.ativo !== false && m.estoqueMinimo && (saldos[m.id] || 0) < m.estoqueMinimo)
+  const suspeitas = comprasSuspeitas(state)
 
   const comprasMes = state.compras.filter((c) => c.data.startsWith(mes) && !est.has(`compras:${c.id}`))
   const prodMes = state.producoes.filter((p) => p.data.startsWith(mes) && !est.has(`producoes:${p.id}`))
@@ -63,6 +65,22 @@ export default function Painel() {
         </Card>
       )}
 
+      {suspeitas.length > 0 && (
+        <Card titulo="Conferir lançamentos">
+          <ul className="space-y-3 text-sm">
+            {suspeitas.map(({ materia, item, origem }) => (
+              <li key={materia.id} className="rounded-lg border border-red-100 bg-red-50 p-3 text-red-900">
+                <strong>{materia.nome}</strong>: a compra de {dataFmt(origem.data)} entrou como {numero(item.quantidade, 2)} {unidadeFmt(materia.unidadeBase)} soltas a {moeda(item.custoUnitarioBase, 2)} cada, mas
+                esse insumo vem em pacote com {numero(materia.unidadesPorPacote)}. Se eram pacotes, o custo está errado em todos os produtos que o usam.{' '}
+                <Link to="/compras" className="font-medium underline">
+                  Corrigir em Compras e notas
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {lista.length > 0 && (
         <div className="space-y-3">
           <h2 className="font-semibold text-slate-800">Alertas de reajuste</h2>
@@ -76,9 +94,9 @@ export default function Painel() {
         <Card titulo="Estoque abaixo do mínimo">
           <ul className="space-y-1 text-sm">
             {baixo.map((m) => (
-              <li key={m.id} className="flex justify-between">
-                <span>{m.nome}</span>
-                <span className="text-red-600">
+              <li key={m.id} className="flex justify-between gap-3">
+                <span className="min-w-0">{m.nome}</span>
+                <span className="shrink-0 text-right text-red-600">
                   {numero(saldos[m.id] || 0, 1)} / mín. {numero(m.estoqueMinimo)} {unidadeFmt(m.unidadeBase)}
                 </span>
               </li>

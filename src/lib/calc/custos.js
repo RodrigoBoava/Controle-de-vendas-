@@ -89,6 +89,7 @@ export function custearFicha(ficha, { custos = {}, materias = {}, ajustes = {} }
 function fatorMateria(tipo, a) {
   if (tipo === 'papel') return (Number(a.papelPct) || 0) / 100
   if (tipo === 'plastico') return (Number(a.plasticoPct) || 0) / 100
+  if (tipo === 'envelope') return (Number(a.envelopePct) || 0) / 100
   return (Number(a.outrosMateriaisPct) || 0) / 100
 }
 
