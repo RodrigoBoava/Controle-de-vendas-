@@ -27,7 +27,7 @@ function dadosPapel(form) {
   return {
     ...form,
     pacotesPorTonelada: form.modoPeso === 'pacotes' ? form.pacotesPorTonelada : '',
-    unidadesPorPacote: form.modoPeso === 'pacotes' ? form.unidadesPorPacote : form.unidadesPorPacote,
+    unidadesPorPacote: form.unidadesPorPacote,
     folhasPorTonelada: form.modoPeso === 'fpt' ? form.folhasPorTonelada : form.modoPeso === 'pacotes' ? unidadesPorToneladaInformadas(form) : '',
     gramatura: form.modoPeso === 'gramatura' ? form.gramatura : '',
   }
@@ -66,7 +66,7 @@ export default function Materias() {
     <Pagina titulo="Matérias-primas" descricao="Papel, plástico e demais insumos. O custo vigente vem sempre da compra mais recente (frete e despesas já rateados)." acoes={<Botao onClick={() => setForm(NOVO)}>+ Nova matéria-prima</Botao>}>
       <Card acoes={<Alternar rotulo="Mostrar matérias-primas arquivadas" marcado={verArquivados} aoMudar={setVerArquivados} />}>
         <Tabela
-          linhas={[...state.materias_primas].filter((x) => verArquivados || x.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome))}
+          linhas={[...state.materias_primas].filter((x) => !x.excluidoEm && (verArquivados || x.ativo !== false)).sort((a, b) => a.nome.localeCompare(b.nome))}
           aoClicar={(m) => setForm(abrir(m))}
           vazio="Nenhuma matéria-prima cadastrada. Comece pelo papel."
           colunas={[
@@ -83,6 +83,10 @@ export default function Materias() {
                       {m.pacotesPorTonelada && m.unidadesPorPacote ? `${numero(m.pacotesPorTonelada)} pct × ${numero(m.unidadesPorPacote)} = ` : ''}
                       {numero(folhasPorTonelada(m), 0)} {nomeUn(m)}s/t · {numero(pesoFolhaKg(m) * 1000, 1)} g/{nomeUn(m)}
                     </span>
+                  </span>
+                ) : m.unidadesPorPacote > 0 ? (
+                  <span>
+                    Pacote com {numero(m.unidadesPorPacote)} {unidadeFmt(m.unidadeBase)}
                   </span>
                 ) : (
                   unidadeFmt(m.unidadeBase)
@@ -137,6 +141,11 @@ export default function Materias() {
               </Campo>
             ) : (
               <div />
+            )}
+            {form.tipo !== 'papel' && (
+              <Campo rotulo={`${unidadeFmt(form.unidadeBase)} por pacote do fornecedor`} ajuda="Opcional. Ex.: envelope — 1 pacote = 500 un" className="sm:col-span-2">
+                <Numero value={form.unidadesPorPacote} disabled={travado} onChange={(v) => setForm({ ...form, unidadesPorPacote: v })} placeholder="Ex.: 500" />
+              </Campo>
             )}
             {form.tipo === 'papel' && (
               <>

@@ -24,7 +24,8 @@ export function quantidadeBase(item, materia) {
     }
     return { base: q, pesoKg: q * pf }
   }
-  const fator = Number(item.fator) || 1
+  const upp = Number(materia.unidadesPorPacote) || 0
+  const fator = item.unidade === 'pacote' && upp > 0 ? upp : Number(item.fator) || 1
   const base = q * fator
   const pesoKg = materia.unidadeBase === 'kg' ? base : (Number(item.pesoKg) || 0)
   return { base, pesoKg }

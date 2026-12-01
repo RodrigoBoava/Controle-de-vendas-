@@ -28,7 +28,7 @@ export default function Fornecedores() {
     <Pagina titulo="Fornecedores" descricao="Quem vende papel, plástico e demais insumos para a fábrica." acoes={<Botao onClick={() => setForm(NOVO)}>+ Novo fornecedor</Botao>}>
       <Card acoes={<Alternar rotulo="Mostrar fornecedores arquivados" marcado={verArquivados} aoMudar={setVerArquivados} />}>
         <Tabela
-          linhas={[...state.fornecedores].filter((x) => verArquivados || x.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome))}
+          linhas={[...state.fornecedores].filter((x) => !x.excluidoEm && (verArquivados || x.ativo !== false)).sort((a, b) => a.nome.localeCompare(b.nome))}
           aoClicar={(f) => setForm(f)}
           vazio="Nenhum fornecedor cadastrado."
           colunas={[

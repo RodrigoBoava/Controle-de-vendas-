@@ -3,7 +3,7 @@
 
 import { custearFicha } from '../calc/custos.js'
 import { avaliarProduto, NIVEIS } from '../calc/alertas.js'
-import { analisarPreco } from '../calc/precificacao.js'
+import { analisarPreco, resultadoVenda } from '../calc/precificacao.js'
 import { saldos } from '../calc/estoque.js'
 
 export const VAZIO = {
@@ -128,6 +128,30 @@ export function analiseProduto(state, produto, custos) {
     fretePorPacote: Number(produto.fretePorPacote) || 0,
   })
   return { custeio, preco, analise }
+}
+
+/**
+ * Lucro e margem do produto com o custo e o preço informados no cadastro.
+ * Sem custo informado, usa o custo da ficha técnica; sem preço informado, o último preço definido.
+ */
+export function resultadoProduto(state, produto, custos) {
+  const custeio = custeioProduto(state, produto.id, { custos })
+  const custoFicha = custeio?.custoPorPacote ?? null
+  const custoInformado = Number(produto.custoBase) > 0 ? Number(produto.custoBase) : null
+  const custoBase = custoInformado ?? custoFicha
+  const precoInformado = Number(produto.precoVenda) > 0 ? Number(produto.precoVenda) : null
+  const preco = precoInformado ?? precoAtual(state, produto.id)?.preco ?? null
+  if (custoBase === null && !(produto.custosAdicionais || []).length) return { custoFicha, preco, resultado: null }
+  const resultado = resultadoVenda({
+    custoBase: custoBase || 0,
+    adicionais: produto.custosAdicionais || [],
+    preco: preco || 0,
+    impostosPct: produto.impostosPct,
+    despesasVarPct: produto.despesasVarPct,
+    fretePorPacote: produto.fretePorPacote,
+    margemAlvoPct: produto.margemAlvoPct,
+  })
+  return { custoFicha, preco, resultado: preco ? resultado : { ...resultado, lucroBruto: null, lucroLiquido: null, margemBrutaPct: null, margemLiquidaPct: null, markup: null, markupPct: null } }
 }
 
 /** Alertas de margem de todos os produtos ativos (mais graves primeiro). */

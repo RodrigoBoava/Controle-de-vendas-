@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { pesoFolhaKg, folhasPorKg, kgParaFolhas, folhasParaKg, custoFolhaDeKg, custoKgDeFolha, pecasPorFolha, folhasParaPacotes, folhasPorTonelada, gramaturaEquivalente, papelValido, unidadesPorToneladaInformadas, areaFolhaM2 } from './papel.js'
-import { ratear, calcularCompra, encargo } from './compras.js'
+import { ratear, calcularCompra, encargo, quantidadeBase } from './compras.js'
 import { custearFicha, custoProducao } from './custos.js'
 import { analisarPreco, precoSugerido, markupParaMargem } from './precificacao.js'
 import { simularCenario, compararCenarios } from './simulador.js'
@@ -343,5 +343,31 @@ describe('Papel 110 em discos: 1 t = 100 pacotes × 121 discos', () => {
   })
   it('área do disco pelo diâmetro', () => {
     expect(areaFolhaM2({ diametroCm: 40 })).toBeCloseTo(Math.PI * 0.04, 10)
+  })
+})
+
+describe('resultadoVenda (produto: custo, adicionais e preço)', () => {
+  it('custo 26,30 + plástico 0,60 + tinta 0,40, vendendo a 48', async () => {
+    const { resultadoVenda } = await import('./precificacao.js')
+    const r = resultadoVenda({ custoBase: 26.3, adicionais: [{ descricao: 'Plástico', valor: 0.6 }, { descricao: 'Tinta', valor: 0.4 }], preco: 48, margemAlvoPct: 35 })
+    expect(r.custoReal).toBeCloseTo(27.3, 6)
+    expect(r.lucroBruto).toBeCloseTo(20.7, 6)
+    expect(r.margemLiquidaPct).toBeCloseTo(43.125, 6)
+    expect(r.markup).toBeCloseTo(48 / 27.3, 6)
+    expect(r.precoSugerido).toBeCloseTo(42, 6)
+  })
+  it('desconta impostos e despesas do lucro líquido', async () => {
+    const { resultadoVenda } = await import('./precificacao.js')
+    const r = resultadoVenda({ custoBase: 27.3, preco: 48, impostosPct: 6, despesasVarPct: 2, fretePorPacote: 1 })
+    expect(r.lucroLiquido).toBeCloseTo(48 - 27.3 - 2.88 - 0.96 - 1, 6)
+    expect(r.precoMinimo).toBeCloseTo(28.3 / 0.92, 6)
+  })
+})
+
+describe('compra em pacote de insumo que não é papel', () => {
+  it('envelope: 100 pacotes de 500 un por R$ 4.980', () => {
+    const env = { tipo: 'outro', unidadeBase: 'un', unidadesPorPacote: 500 }
+    const { base } = quantidadeBase({ quantidade: 100, unidade: 'pacote', fator: 1 }, env)
+    expect(base).toBe(50000)
   })
 })

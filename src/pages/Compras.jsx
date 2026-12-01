@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useDados } from '../lib/dados/contexto.jsx'
-import { registrarCompra, estornarCompra, corrigirCompra } from '../lib/dados/servicos.js'
+import { registrarCompra, estornarCompra, corrigirCompra, salvarFornecedor } from '../lib/dados/servicos.js'
 import { porId, situacao } from '../lib/dados/derivados.js'
 import { calcularCompra } from '../lib/calc/compras.js'
 import { moeda, numero, dataFmt, hojeISO, unidadeFmt } from '../lib/formato.js'
@@ -10,7 +10,6 @@ import { Acoes, Alternar, Botao, BotaoAcao, Campo, Card, Entrada, Etiqueta, Moda
 const itemVazio = () => ({ materiaId: '', quantidade: '', unidade: 't', fator: 1, precoUnitario: '', freteValor: '', freteForma: 't', ipiValor: '', ipiForma: '%' })
 
 const nomeUn = (m) => (m?.unidadeBase === 'disco' ? 'disco' : m?.tipo === 'papel' ? 'folha' : unidadeFmt(m?.unidadeBase || 'un'))
-const rotUnidade = (u, m) => ({ kg: 'kg', t: 'tonelada', pacote: 'pacote', folha: nomeUn(m) })[u] || u
 const FORMAS_FRETE = [
   { value: 't', label: 'R$ por tonelada' },
   { value: 'kg', label: 'R$ por kg' },
@@ -23,6 +22,46 @@ const FORMAS_IPI = [
   { value: 'total', label: 'R$ total do item' },
 ]
 const temPeso = (m) => m?.tipo === 'papel' || m?.unidadeBase === 'kg'
+const TIPO_ROT = { papel: 'papel', plastico: 'plástico', outro: 'insumo' }
+const PLURAL = { disco: 'discos', folha: 'folhas', un: 'unidades', kg: 'kg', m: 'metros', l: 'litros', pacote: 'pacotes', tonelada: 'toneladas', embalagem: 'embalagens', unidade: 'unidades', metro: 'metros', litro: 'litros' }
+const plural = (n) => PLURAL[n] || `${n}s`
+const nomeUnPlural = (m) => plural(nomeUn(m) === 'un' ? 'un' : nomeUn(m))
+const NOME_BASE = { un: 'unidade', kg: 'kg', m: 'metro', l: 'litro' }
+
+/** Opções de "comprado em" para cada matéria-prima. */
+function unidadesDeCompra(m) {
+  if (m.tipo === 'papel') {
+    return [
+      { value: 't', label: 'toneladas' },
+      { value: 'kg', label: 'kg' },
+      ...(m.unidadesPorPacote > 0 ? [{ value: 'pacote', label: `pacotes (cada um com ${numero(m.unidadesPorPacote)} ${nomeUnPlural(m)})` }] : []),
+      { value: 'folha', label: `${nomeUnPlural(m)} soltos(as)` },
+    ]
+  }
+  return [
+    ...(m.unidadesPorPacote > 0 ? [{ value: 'pacote', label: `pacotes (cada um com ${numero(m.unidadesPorPacote)} ${nomeUnPlural(m)})` }] : []),
+    { value: m.unidadeBase, label: m.unidadeBase === 'un' ? 'unidades soltas' : plural(NOME_BASE[m.unidadeBase] || m.unidadeBase) },
+    { value: 'emb', label: m.unidadesPorPacote > 0 ? 'outra embalagem (informar quantidade)' : 'caixa / pacote / embalagem (informar quantidade)' },
+  ]
+}
+
+/** Qual opção está selecionada (compras antigas guardavam a embalagem só no fator). */
+function unidadeSelecionada(it, m) {
+  if (m.tipo === 'papel') return it.unidade
+  if (it.unidade === 'pacote' && m.unidadesPorPacote > 0) return 'pacote'
+  if (it.unidade === 'emb' || Number(it.fator) > 1) return 'emb'
+  return m.unidadeBase
+}
+
+/** Nome da unidade de compra no singular, para "Preço por ___". */
+function rotuloCompra(u, m) {
+  if (u === 't') return 'tonelada'
+  if (u === 'kg') return 'kg'
+  if (u === 'pacote') return 'pacote'
+  if (u === 'emb') return 'embalagem'
+  if (u === 'folha') return nomeUn(m)
+  return NOME_BASE[m.unidadeBase] || nomeUn(m)
+}
 
 export default function Compras() {
   const { state, executar } = useDados()
@@ -31,6 +70,7 @@ export default function Compras() {
   const [excluir, setExcluir] = useState(null)
   const [verExcluidas, setVerExcluidas] = useState(false)
   const forn = porId(state.fornecedores)
+  const mat = porId(state.materias_primas)
 
   const linhas = [...state.compras]
     .sort((a, b) => `${b.data}${b.criadoEm}`.localeCompare(`${a.data}${a.criadoEm}`))
@@ -64,7 +104,26 @@ export default function Compras() {
             { titulo: 'Data', valor: (c) => dataFmt(c.data) },
             { titulo: 'NF', valor: (c) => c.numeroNf || 's/n' },
             { titulo: 'Fornecedor', valor: (c) => forn[c.fornecedorId]?.nome },
-            { titulo: 'Itens', valor: (c) => state.compra_itens.filter((i) => i.compraId === c.id).length },
+            {
+              titulo: 'O que comprou',
+              valor: (c) => (
+                <span className="text-sm">
+                  {state.compra_itens
+                    .filter((i) => i.compraId === c.id)
+                    .map((i) => {
+                      const m = mat[i.materiaId]
+                      if (!m) return null
+                      const u = rotuloCompra(unidadeSelecionada(i, m), m)
+                      return (
+                        <span key={i.id} className="block">
+                          {m.nome}: {numero(i.quantidade, 2)} {Number(i.quantidade) === 1 ? u : plural(u)}
+                          <span className="text-xs text-slate-500"> · {numero(i.quantidadeBase, 0)} {nomeUnPlural(m)} · {moeda(i.custoUnitarioBase, 4)}/{nomeUn(m)}</span>
+                        </span>
+                      )
+                    })}
+                </span>
+              ),
+            },
             { titulo: 'Mercadoria', direita: true, valor: (c) => moeda(c.valorMercadoria) },
             { titulo: 'Frete + desp.', direita: true, valor: (c) => moeda(c.frete + c.outrasDespesas - c.desconto) },
             { titulo: 'Total', direita: true, valor: (c) => <strong>{moeda(c.valorTotal)}</strong> },
@@ -102,7 +161,14 @@ export default function Compras() {
 
 function NovaCompra({ inicial, aoFechar, executar, state }) {
   const [c, setC] = useState(inicial)
+  const [novoForn, setNovoForn] = useState(null)
   const materias = porId(state.materias_primas)
+
+  async function criarFornecedor() {
+    const id = await executar((db) => salvarFornecedor(db, { nome: novoForn }), 'Fornecedor cadastrado.')
+    setC((atual) => ({ ...atual, fornecedorId: id }))
+    setNovoForn(null)
+  }
   const setItem = (i, campos) => setC({ ...c, itens: c.itens.map((it, j) => (j === i ? { ...it, ...campos } : it)) })
 
   const previa = (() => {
@@ -121,114 +187,194 @@ function NovaCompra({ inicial, aoFechar, executar, state }) {
     aoFechar()
   }
 
-  const ativos = state.materias_primas.filter((m) => m.ativo !== false || c.itens.some((i) => i.materiaId === m.id))
+  const ativos = state.materias_primas.filter((m) => (!m.excluidoEm && m.ativo !== false) || c.itens.some((i) => i.materiaId === m.id)).sort((a, b) => (a.tipo + a.nome).localeCompare(b.tipo + b.nome))
   return (
     <Modal titulo={c.corrigindo ? `Editar compra NF ${inicial.numeroNf || 's/n'}` : 'Registrar compra'} aberto aoFechar={aoFechar} largo>
       <div className="space-y-5">
-        <div className="grid gap-4 sm:grid-cols-4">
-          <Campo rotulo="Fornecedor *" className="sm:col-span-2">
-            <Selecao opcoes={state.fornecedores.filter((f) => f.ativo !== false || f.id === c.fornecedorId).map((f) => ({ value: f.id, label: f.nome }))} value={c.fornecedorId} onChange={(e) => setC({ ...c, fornecedorId: e.target.value })} />
-          </Campo>
-          <Campo rotulo="Data *">
-            <Entrada type="date" value={c.data} onChange={(e) => setC({ ...c, data: e.target.value })} />
-          </Campo>
-          <Campo rotulo="Nº da nota fiscal">
-            <Entrada value={c.numeroNf} onChange={(e) => setC({ ...c, numeroNf: e.target.value })} />
-          </Campo>
+        {/* ---------------- 1. De quem você comprou */}
+        <div className="rounded-xl border border-slate-200 p-4">
+          <p className="mb-3 text-sm font-semibold text-slate-800">
+            <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-xs text-white">1</span>
+            De quem você comprou
+          </p>
+          <div className="grid gap-4 sm:grid-cols-4">
+            <Campo rotulo="Fornecedor *" className="sm:col-span-2">
+              {novoForn === null ? (
+                <div className="flex gap-2">
+                  <Selecao
+                    className="flex-1"
+                    opcoes={state.fornecedores.filter((f) => !f.excluidoEm && (f.ativo !== false || f.id === c.fornecedorId)).map((f) => ({ value: f.id, label: f.nome }))}
+                    value={c.fornecedorId}
+                    onChange={(e) => setC({ ...c, fornecedorId: e.target.value })}
+                  />
+                  <Botao variante="secundario" onClick={() => setNovoForn('')} title="Cadastrar um fornecedor novo">
+                    + Novo
+                  </Botao>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Entrada className="flex-1" autoFocus value={novoForn} onChange={(e) => setNovoForn(e.target.value)} placeholder="Nome do fornecedor novo" />
+                  <Botao onClick={criarFornecedor}>Salvar</Botao>
+                  <Botao variante="secundario" onClick={() => setNovoForn(null)}>
+                    ×
+                  </Botao>
+                </div>
+              )}
+            </Campo>
+            <Campo rotulo="Data *">
+              <Entrada type="date" value={c.data} onChange={(e) => setC({ ...c, data: e.target.value })} />
+            </Campo>
+            <Campo rotulo="Nº da nota fiscal">
+              <Entrada value={c.numeroNf} onChange={(e) => setC({ ...c, numeroNf: e.target.value })} placeholder="Opcional" />
+            </Campo>
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase text-slate-500">Itens da nota</p>
+        {/* ---------------- 2. O que você comprou */}
+        <div className="space-y-3">
+          <p className="text-sm font-semibold text-slate-800">
+            <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-xs text-white">2</span>
+            O que você comprou, quanto veio e quanto pagou
+          </p>
           {c.itens.map((it, i) => {
             const m = materias[it.materiaId]
             const calc = previa?.itens.find((x) => x._idx === i)
+            const papel = m?.tipo === 'papel'
             const formasFrete = temPeso(m) ? FORMAS_FRETE : FORMAS_FRETE.filter((f) => f.value === 'total')
             const formasIpi = temPeso(m) ? FORMAS_IPI : FORMAS_IPI.filter((f) => f.value === '%' || f.value === 'total')
+            const opcoesUn = m ? unidadesDeCompra(m) : []
+            const unSel = m ? unidadeSelecionada(it, m) : ''
+            const qtd = Number(it.quantidade) || 0
+            const total = it.precoUnitario === '' || it.precoUnitario === null || it.precoUnitario === undefined ? '' : Math.round(Number(it.precoUnitario) * qtd * 100) / 100
+            const nomeCompra = m ? rotuloCompra(unSel, m, it) : 'unidade'
             return (
-              <div key={i} className="space-y-2 rounded-lg bg-slate-50 p-3">
-                <div className="grid items-end gap-2 sm:grid-cols-12">
-                  <Campo rotulo="Matéria-prima" className="sm:col-span-4">
+              <div key={i} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase text-slate-500">Item {i + 1}</p>
+                  {c.itens.length > 1 && (
+                    <button type="button" className="text-xs font-medium text-red-600 hover:underline" onClick={() => setC({ ...c, itens: c.itens.filter((_, j) => j !== i) })}>
+                      Remover item
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-12">
+                  {/* o quê */}
+                  <Campo rotulo="O que você comprou *" className="sm:col-span-12">
                     <Selecao
-                      opcoes={ativos.map((x) => ({ value: x.id, label: x.nome }))}
+                      opcoes={ativos.map((x) => ({ value: x.id, label: `${x.nome} · ${TIPO_ROT[x.tipo] || x.tipo}${x.unidadesPorPacote > 0 ? ` · pacote com ${numero(x.unidadesPorPacote)} ${nomeUnPlural(x)}` : ''}` }))}
                       value={it.materiaId}
                       onChange={(e) => {
                         const nm = materias[e.target.value]
-                        const papel = nm?.tipo === 'papel'
-                        setItem(i, { materiaId: e.target.value, unidade: papel ? 't' : nm?.unidadeBase, freteForma: temPeso(nm) ? 't' : 'total', ipiForma: papel ? 't' : '%' })
+                        const np = nm?.tipo === 'papel'
+                        setItem(i, { materiaId: e.target.value, unidade: np ? 't' : nm?.unidadesPorPacote > 0 ? 'pacote' : nm?.unidadeBase, fator: 1, freteForma: temPeso(nm) ? 't' : 'total', ipiForma: np ? 't' : '%' })
                       }}
                     />
                   </Campo>
-                  <Campo rotulo="Quantidade" className="sm:col-span-2">
-                    <Numero value={it.quantidade} onChange={(v) => setItem(i, { quantidade: v })} />
-                  </Campo>
-                  <Campo rotulo="Unidade" className="sm:col-span-2">
-                    {m?.tipo === 'papel' ? (
-                      <Selecao
-                        vazio={null}
-                        opcoes={[
-                          { value: 't', label: 'toneladas' },
-                          { value: 'kg', label: 'kg' },
-                          ...(m.unidadesPorPacote > 0 ? [{ value: 'pacote', label: `pacotes (${m.unidadesPorPacote} ${nomeUn(m)}s)` }] : []),
-                          { value: 'folha', label: `${nomeUn(m)}s` },
-                        ]}
-                        value={it.unidade}
-                        onChange={(e) => setItem(i, { unidade: e.target.value })}
-                      />
-                    ) : (
-                      <div className="flex items-center gap-1 text-sm">
-                        <span className="text-slate-500">×</span>
-                        <Numero value={it.fator} onChange={(v) => setItem(i, { fator: v })} title="Quantos itens da unidade-base vêm em cada unidade comprada (ex.: pacote com 100 = 100)" />
-                        <span className="text-slate-500">{unidadeFmt(m?.unidadeBase || 'un')}</span>
-                      </div>
-                    )}
-                  </Campo>
-                  <Campo rotulo={`Preço por ${m?.tipo === 'papel' ? rotUnidade(it.unidade, m) : 'unid. comprada'} (R$)`} className="sm:col-span-3">
-                    <Numero value={it.precoUnitario} onChange={(v) => setItem(i, { precoUnitario: v })} />
-                  </Campo>
-                  <div className="sm:col-span-1">
-                    {c.itens.length > 1 && (
-                      <Botao variante="perigo" onClick={() => setC({ ...c, itens: c.itens.filter((_, j) => j !== i) })}>
-                        ×
-                      </Botao>
-                    )}
-                  </div>
-                </div>
-                <div className="grid items-end gap-2 sm:grid-cols-12">
-                  <Campo rotulo="Frete do item" className="sm:col-span-2">
-                    <Numero value={it.freteValor} onChange={(v) => setItem(i, { freteValor: v })} placeholder="0" />
-                  </Campo>
-                  <Campo rotulo="Frete cobrado em" className="sm:col-span-2">
-                    <Selecao vazio={null} opcoes={formasFrete} value={it.freteForma} onChange={(e) => setItem(i, { freteForma: e.target.value })} />
-                  </Campo>
-                  <Campo rotulo="IPI" className="sm:col-span-2">
-                    <Numero value={it.ipiValor} onChange={(v) => setItem(i, { ipiValor: v })} placeholder="0" />
-                  </Campo>
-                  <Campo rotulo="IPI cobrado em" className="sm:col-span-2">
-                    <Selecao vazio={null} opcoes={formasIpi} value={it.ipiForma} onChange={(e) => setItem(i, { ipiForma: e.target.value })} />
-                  </Campo>
-                  {calc && (
-                    <div className="rounded-md bg-white px-3 py-2 text-xs text-slate-600 sm:col-span-4">
-                      <span className="font-semibold text-slate-900">Custo final: {moeda(calc.custoTotal, 2)}</span>
-                      {calc.pesoKg > 0 && (
-                        <span className="block">
-                          {moeda(calc.custoPorKg, 4)}/kg · {moeda(calc.custoPorTonelada, 2)}/t
-                        </span>
+
+                  {m && (
+                    <>
+                      {/* quanto veio */}
+                      <Campo rotulo="Quantidade *" className="sm:col-span-3">
+                        <Numero value={it.quantidade} onChange={(v) => setItem(i, { quantidade: v })} placeholder="Ex.: 100" />
+                      </Campo>
+                      <Campo rotulo="Comprado em" className={unSel === 'emb' ? 'sm:col-span-3' : 'sm:col-span-5'}>
+                        <Selecao
+                          vazio={null}
+                          opcoes={opcoesUn}
+                          value={unSel}
+                          onChange={(e) => {
+                            const u = e.target.value
+                            setItem(i, u === 'emb' ? { unidade: 'emb', fator: it.fator > 1 ? it.fator : '' } : { unidade: u, fator: 1 })
+                          }}
+                        />
+                      </Campo>
+                      {unSel === 'emb' && (
+                        <Campo rotulo={`${nomeUnPlural(m)} por embalagem`} className="sm:col-span-2">
+                          <Numero value={it.fator} onChange={(v) => setItem(i, { fator: v })} placeholder="Ex.: 500" />
+                        </Campo>
                       )}
-                      <span className="block font-semibold text-indigo-700">
-                        {moeda(calc.custoUnitarioBase, 4)} por {nomeUn(m)}
-                        {m?.tipo === 'papel' && <span className="font-normal text-slate-600"> · {numero(calc.quantidadeBase, 0)} {nomeUn(m)}s</span>}
-                      </span>
-                      {calc.custoPorPacote !== null && calc.custoPorPacote !== undefined && <span className="block">{moeda(calc.custoPorPacote, 2)} por pacote do fornecedor</span>}
-                    </div>
+                      <div className="flex items-end sm:col-span-4">
+                        <div className="w-full rounded-lg bg-white px-3 py-2 text-sm">
+                          <span className="text-xs text-slate-500">Entra no estoque</span>
+                          <span className="block font-semibold text-slate-900">
+                            {calc ? `${numero(calc.quantidadeBase, 2)} ${nomeUnPlural(m)}` : '—'}
+                            {calc?.pesoKg > 0 && <span className="font-normal text-slate-500"> · {numero(calc.pesoKg, 1)} kg</span>}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* quanto pagou */}
+                      <Campo rotulo={`Preço por ${nomeCompra} (R$)`} className="sm:col-span-4">
+                        <Numero value={it.precoUnitario} onChange={(v) => setItem(i, { precoUnitario: v })} placeholder="0,00" />
+                      </Campo>
+                      <Campo rotulo="ou valor total do item (R$)" className="sm:col-span-4" ajuda={qtd > 0 ? 'Digite o total da nota e o preço é calculado' : 'Informe a quantidade primeiro'}>
+                        <Numero
+                          value={total}
+                          disabled={!(qtd > 0)}
+                          onChange={(v) => setItem(i, { precoUnitario: v === '' ? '' : Number(v) / qtd })}
+                          placeholder="Ex.: 4980,00"
+                        />
+                      </Campo>
+                      <div className="sm:col-span-4" />
+
+                      {/* frete e IPI do item */}
+                      <details className="sm:col-span-12" open={!!(Number(it.freteValor) || Number(it.ipiValor))}>
+                        <summary className="cursor-pointer text-xs font-medium text-indigo-600">Frete ou IPI só deste item (opcional)</summary>
+                        <div className="mt-2 grid gap-3 sm:grid-cols-4">
+                          <Campo rotulo="Frete do item">
+                            <Numero value={it.freteValor} onChange={(v) => setItem(i, { freteValor: v })} placeholder="0" />
+                          </Campo>
+                          <Campo rotulo="Frete cobrado em">
+                            <Selecao vazio={null} opcoes={formasFrete} value={it.freteForma} onChange={(e) => setItem(i, { freteForma: e.target.value })} />
+                          </Campo>
+                          <Campo rotulo="IPI">
+                            <Numero value={it.ipiValor} onChange={(v) => setItem(i, { ipiValor: v })} placeholder="0" />
+                          </Campo>
+                          <Campo rotulo="IPI cobrado em">
+                            <Selecao vazio={null} opcoes={formasIpi} value={it.ipiForma} onChange={(e) => setItem(i, { ipiForma: e.target.value })} />
+                          </Campo>
+                        </div>
+                      </details>
+
+                      {/* resumo */}
+                      {calc && Number(it.precoUnitario) > 0 && (
+                        <div className="rounded-lg border border-indigo-100 bg-white p-3 text-sm sm:col-span-12">
+                          <p className="text-slate-700">
+                            <strong>
+                              {numero(qtd, 2)} {qtd === 1 ? nomeCompra : plural(nomeCompra)}
+                            </strong>{' '}
+                            de {m.nome} = <strong>{numero(calc.quantidadeBase, 2)} {nomeUnPlural(m)}</strong> por <strong>{moeda(calc.custoTotal, 2)}</strong>
+                            {calc.custoTotal !== calc.valorMercadoria && <span className="text-slate-500"> (mercadoria {moeda(calc.valorMercadoria, 2)} + frete/IPI/despesas)</span>}
+                          </p>
+                          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-semibold text-indigo-700">
+                            <span>
+                              {moeda(calc.custoUnitarioBase, 4)} por {nomeUn(m)}
+                            </span>
+                            {calc.custoPorPacote !== null && calc.custoPorPacote !== undefined && <span>{moeda(calc.custoPorPacote, 2)} por pacote</span>}
+                            {papel && calc.pesoKg > 0 && (
+                              <span className="font-normal text-slate-600">
+                                {moeda(calc.custoPorKg, 4)}/kg · {moeda(calc.custoPorTonelada, 2)}/t
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
             )
           })}
-          <Botao variante="fantasma" onClick={() => setC({ ...c, itens: [...c.itens, itemVazio()] })}>
-            + Adicionar item
+          <Botao variante="secundario" onClick={() => setC({ ...c, itens: [...c.itens, itemVazio()] })}>
+            + Adicionar outro item da mesma nota
           </Botao>
         </div>
+
+        <p className="text-sm font-semibold text-slate-800">
+          <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-xs text-white">3</span>
+          Frete e despesas da nota inteira (opcional)
+        </p>
 
         <div className="grid gap-4 sm:grid-cols-4">
           <Campo rotulo="Frete geral da nota (R$)" ajuda="Rateado entre os itens">

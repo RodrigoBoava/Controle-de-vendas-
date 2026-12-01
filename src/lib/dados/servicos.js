@@ -55,7 +55,8 @@ export async function salvarMateria(db, state, m) {
     espessuraMm: tipo === 'papel' && Number(m.espessuraMm) > 0 ? Number(m.espessuraMm) : null,
     // Como vem do fornecedor: pacotes por tonelada × unidades por pacote (opcional)
     pacotesPorTonelada: tipo === 'papel' && Number(m.pacotesPorTonelada) > 0 ? Number(m.pacotesPorTonelada) : null,
-    unidadesPorPacote: tipo === 'papel' && Number(m.unidadesPorPacote) > 0 ? Number(m.unidadesPorPacote) : null,
+    // Qualquer insumo pode vir em pacote (ex.: envelope: 1 pacote = 500 un)
+    unidadesPorPacote: Number(m.unidadesPorPacote) > 0 ? Number(m.unidadesPorPacote) : null,
     // O peso vem de folhas/discos por tonelada OU da gramatura (um dos dois).
     folhasPorTonelada: tipo === 'papel' && unidadesPorToneladaInformadas(m) > 0 ? unidadesPorToneladaInformadas(m) : null,
     gramatura: tipo === 'papel' && !(unidadesPorToneladaInformadas(m) > 0) && Number(m.gramatura) > 0 ? Number(m.gramatura) : null,
@@ -97,8 +98,20 @@ export async function salvarProduto(db, p) {
     margemMinimaPct: n(p.margemMinimaPct),
     margemCriticaPct: n(p.margemCriticaPct),
     margemAlvoPct: n(p.margemAlvoPct),
+    // Custo e preço informados direto no produto (R$ por pacote)
+    custoBase: n(p.custoBase),
+    precoVenda: n(p.precoVenda),
+    custosAdicionais: (p.custosAdicionais || [])
+      .filter((a) => String(a?.descricao || '').trim() || Number(a?.valor) > 0)
+      .map((a) => ({ descricao: String(a.descricao || '').trim(), valor: Number(a.valor) || 0 })),
     ativo: p.ativo !== false,
   }
+  if (dados.custoBase !== null && dados.custoBase < 0) throw erro('O custo do produto não pode ser negativo.')
+  if (dados.precoVenda !== null && dados.precoVenda < 0) throw erro('O preço de venda não pode ser negativo.')
+  dados.custosAdicionais.forEach((a, i) => {
+    if (!a.descricao) throw erro(`Custo adicional ${i + 1}: informe a descrição (ex.: plástico, tinta).`)
+    if (!(a.valor >= 0)) throw erro(`Custo adicional ${i + 1}: valor inválido.`)
+  })
   if (dados.margemCriticaPct !== null && dados.margemMinimaPct !== null && dados.margemCriticaPct > dados.margemMinimaPct) {
     throw erro('A margem crítica deve ser menor ou igual à margem mínima.')
   }
@@ -196,6 +209,8 @@ function montarCompra(state, compra) {
     if (!it.materiaId) throw erro(`Item ${i + 1}: escolha a matéria-prima.`)
     if (!(Number(it.quantidade) > 0)) throw erro(`Item ${i + 1}: quantidade deve ser maior que zero.`)
     if (!(Number(it.precoUnitario) >= 0)) throw erro(`Item ${i + 1}: preço inválido.`)
+    if (it.unidade === 'emb' && !(Number(it.fator) > 0)) throw erro(`Item ${i + 1}: informe quantas unidades vêm em cada embalagem.`)
+    if (!(Number(it.precoUnitario) > 0)) throw erro(`Item ${i + 1}: informe o preço ou o valor total.`)
   })
   const materias = porId(state.materias_primas)
   const calc = calcularCompra(compra, materias)
@@ -603,6 +618,16 @@ export async function excluirCadastro(db, state, tabela, id) {
   const registro = state[tabela].find((x) => x.id === id)
   await db.excluir(tabela, id)
   await db.inserir('auditoria', [auditoria('excluir', tabela, id, { nome: registro?.nome })])
+}
+
+/**
+ * Exclui um cadastro que JÁ foi usado: some de todas as telas (inclusive dos
+ * arquivados), mas o registro continua no banco para o histórico não perder a origem.
+ */
+export async function excluirCadastroUsado(db, tabela, id) {
+  if (!['fornecedores', 'materias_primas', 'produtos'].includes(tabela)) throw erro('Exclusão não permitida.')
+  await db.alterar(tabela, id, { ativo: false, excluidoEm: agora() })
+  await db.inserir('auditoria', [auditoria('excluir', tabela, id, { modo: 'oculto (já usado no histórico)' })])
 }
 
 /** Arquivar (esconder das listas e seleções) ou reativar um cadastro. */

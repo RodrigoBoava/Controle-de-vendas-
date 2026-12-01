@@ -46,6 +46,9 @@ create table if not exists produtos (
   margem_minima_pct numeric,
   margem_critica_pct numeric,
   margem_alvo_pct numeric,
+  custo_base numeric,
+  preco_venda numeric,
+  custos_adicionais jsonb not null default '[]'::jsonb,
   ativo boolean not null default true,
   criado_em timestamptz not null default now()
 );
@@ -286,3 +289,8 @@ end $$;
 
 revoke all on function registrar_lote(jsonb) from public, anon;
 grant execute on function registrar_lote(jsonb) to authenticated;
+
+-- Cadastros já usados podem ser "excluídos": ficam ocultos, o histórico continua.
+alter table fornecedores add column if not exists excluido_em timestamptz;
+alter table materias_primas add column if not exists excluido_em timestamptz;
+alter table produtos add column if not exists excluido_em timestamptz;
