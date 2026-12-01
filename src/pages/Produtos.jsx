@@ -195,10 +195,10 @@ export default function Produtos() {
                 {form.custosAdicionais.length === 0 && <p className="mb-2 text-sm text-slate-400">Plástico, tinta, etiqueta, cola… tudo que entra no pacote além do custo do produto.</p>}
                 <div className="space-y-2">
                   {form.custosAdicionais.map((a, i) => (
-                    <div key={i} className="flex gap-2">
-                      <Entrada className="flex-1" value={a.descricao} onChange={(e) => mudarAdicional(i, 'descricao', e.target.value)} placeholder="Ex.: Plástico" />
-                      <Numero className="w-32" value={a.valor} onChange={(v) => mudarAdicional(i, 'valor', v)} placeholder="R$ / pacote" />
-                      <button type="button" className="px-2 text-lg text-slate-400 hover:text-red-600" onClick={() => tirarAdicional(i)} aria-label="Remover">
+                    <div key={i} className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-center gap-2">
+                      <Entrada value={a.descricao} onChange={(e) => mudarAdicional(i, 'descricao', e.target.value)} placeholder="Ex.: Plástico" />
+                      <Numero value={a.valor} onChange={(v) => mudarAdicional(i, 'valor', v)} placeholder="R$ / pacote" />
+                      <button type="button" className="flex h-11 w-9 items-center justify-center text-xl text-slate-400 hover:text-red-600 sm:h-9" onClick={() => tirarAdicional(i)} aria-label="Remover">
                         ×
                       </button>
                     </div>
@@ -282,7 +282,7 @@ export default function Produtos() {
               <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
                 <LinhaConta rotulo="Preço mínimo (lucro zero)" valor={moeda(calc.precoMinimo, 2)} />
                 <LinhaConta rotulo={`Preço sugerido (${pctFmt(Number(form.margemAlvoPct) || 0, 0)} de margem)`} valor={calc.precoSugerido ? moeda(calc.precoSugerido, 2) : '—'} />
-                {calc.precoSugerido && (
+                {calc.precoSugerido > 0 && (
                   <button type="button" className="mt-1 text-xs font-medium text-indigo-600 hover:underline" onClick={() => setForm({ ...form, precoVenda: Number(calc.precoSugerido.toFixed(2)) })}>
                     Usar o preço sugerido
                   </button>

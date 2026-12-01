@@ -127,8 +127,9 @@ function NovaProducao({ form, setForm, state, executar }) {
               <Campo rotulo="Motivo" className="sm:col-span-4">
                 <Entrada value={x.motivo} onChange={(e) => setForm({ ...form, perdasExtras: form.perdasExtras.map((y, j) => (j === i ? { ...y, motivo: e.target.value } : y)) })} />
               </Campo>
-              <Botao variante="perigo" className="sm:col-span-1" onClick={() => setForm({ ...form, perdasExtras: form.perdasExtras.filter((_, j) => j !== i) })}>
-                ×
+              <Botao variante="perigo" className="w-full sm:col-span-1 sm:w-auto" onClick={() => setForm({ ...form, perdasExtras: form.perdasExtras.filter((_, j) => j !== i) })}>
+                <span className="sm:hidden">Remover</span>
+                <span className="hidden sm:inline" aria-label="Remover">×</span>
               </Botao>
             </div>
           ))}

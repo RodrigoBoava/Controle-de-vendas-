@@ -4,12 +4,14 @@
 import { calcularCompra } from '../calc/compras.js'
 import { custoProducao } from '../calc/custos.js'
 import { arred } from '../calc/numeros.js'
+import { hojeISO } from '../formato.js'
 import { papelValido, unidadesPorToneladaInformadas } from '../calc/papel.js'
 import { custeioProduto, custosVigentes, estaEstornado, porId, fichaAtual } from './derivados.js'
 
 const novoId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
 const agora = () => new Date().toISOString()
-const hoje = () => new Date().toISOString().slice(0, 10)
+// Data de hoje no fuso do aparelho (no Brasil, toISOString daria o dia seguinte após as 21h).
+const hoje = () => hojeISO()
 
 function erro(msg) {
   const e = new Error(msg)

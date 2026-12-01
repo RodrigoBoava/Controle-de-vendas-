@@ -1,24 +1,27 @@
-import { useState } from 'react'
-import { HashRouter, NavLink, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { DadosProvider, supabase, useDados } from './lib/dados/contexto.jsx'
 import { alertas as calcAlertas } from './lib/dados/derivados.js'
+import { useTravarRolagem } from './components/ui.jsx'
 import Login from './pages/Login.jsx'
-import Painel from './pages/Painel.jsx'
-import Fornecedores from './pages/Fornecedores.jsx'
-import Materias from './pages/Materias.jsx'
-import Compras from './pages/Compras.jsx'
-import Estoque from './pages/Estoque.jsx'
-import CalculadoraFolhas from './pages/CalculadoraFolhas.jsx'
-import Produtos from './pages/Produtos.jsx'
-import FichaTecnica from './pages/FichaTecnica.jsx'
-import CalculadoraCustos from './pages/CalculadoraCustos.jsx'
-import Producao from './pages/Producao.jsx'
-import Perdas from './pages/Perdas.jsx'
-import Precos from './pages/Precos.jsx'
-import HistoricoCustos from './pages/HistoricoCustos.jsx'
-import Simulador from './pages/Simulador.jsx'
-import Alertas from './pages/Alertas.jsx'
-import Auditoria from './pages/Auditoria.jsx'
+
+// Cada tela é carregada só quando é aberta: o site abre mais rápido no celular.
+const Painel = lazy(() => import('./pages/Painel.jsx'))
+const Fornecedores = lazy(() => import('./pages/Fornecedores.jsx'))
+const Materias = lazy(() => import('./pages/Materias.jsx'))
+const Compras = lazy(() => import('./pages/Compras.jsx'))
+const Estoque = lazy(() => import('./pages/Estoque.jsx'))
+const CalculadoraFolhas = lazy(() => import('./pages/CalculadoraFolhas.jsx'))
+const Produtos = lazy(() => import('./pages/Produtos.jsx'))
+const FichaTecnica = lazy(() => import('./pages/FichaTecnica.jsx'))
+const CalculadoraCustos = lazy(() => import('./pages/CalculadoraCustos.jsx'))
+const Producao = lazy(() => import('./pages/Producao.jsx'))
+const Perdas = lazy(() => import('./pages/Perdas.jsx'))
+const Precos = lazy(() => import('./pages/Precos.jsx'))
+const HistoricoCustos = lazy(() => import('./pages/HistoricoCustos.jsx'))
+const Simulador = lazy(() => import('./pages/Simulador.jsx'))
+const Alertas = lazy(() => import('./pages/Alertas.jsx'))
+const Auditoria = lazy(() => import('./pages/Auditoria.jsx'))
 
 const MENU = [
   { grupo: 'Visão geral', itens: [['/', 'Painel'], ['/alertas', 'Alertas de margem']] },
@@ -28,28 +31,72 @@ const MENU = [
   { grupo: 'Preços', itens: [['/precos', 'Preços e margens'], ['/historico', 'Histórico de custos'], ['/simulador', 'Simulador']] },
   { grupo: 'Controle', itens: [['/auditoria', 'Rastreabilidade']] },
 ]
+const TITULOS = Object.fromEntries(MENU.flatMap((g) => g.itens))
+
+function Carregando({ texto = 'Carregando…' }) {
+  return (
+    <div className="flex items-center gap-3 py-10 text-sm text-slate-500">
+      <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+      {texto}
+    </div>
+  )
+}
 
 function Layout() {
   const { modo, aviso, setAviso, carregando, state, sessao } = useDados()
   const [menuAberto, setMenuAberto] = useState(false)
+  const { pathname } = useLocation()
   const qtdAlertas = calcAlertas(state).filter((a) => a.nivel).length
+  useTravarRolagem(menuAberto)
 
-  if (supabase && sessao === undefined) return <div className="p-10 text-slate-500">Carregando…</div>
+  // Ao trocar de tela, volta para o topo (o HashRouter não faz isso sozinho).
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+
+  // O aviso some sozinho depois de alguns segundos (erros ficam mais tempo).
+  useEffect(() => {
+    if (!aviso) return
+    const t = setTimeout(() => setAviso(null), aviso.tipo === 'erro' ? 8000 : 3500)
+    return () => clearTimeout(t)
+  }, [aviso, setAviso])
+
+  if (supabase && sessao === undefined) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center">
+        <Carregando />
+      </div>
+    )
+  }
   if (supabase && !sessao) return <Login />
 
   return (
-    <div className="min-h-screen bg-slate-50 lg:flex">
-      <aside className={`${menuAberto ? 'block' : 'hidden'} fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto bg-slate-900 text-slate-300 lg:sticky lg:top-0 lg:block lg:h-screen`}>
-        <div className="border-b border-slate-800 px-5 py-4">
-          <p className="text-lg font-bold text-white">Nobre Embalagens</p>
-          <p className="text-xs text-slate-400">Gestão da fábrica · Fase 1</p>
+    <div className="min-h-dvh bg-slate-50 lg:flex">
+      {/* Menu lateral: fixo no computador, gaveta deslizante no celular */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-[min(18rem,85vw)] flex-col bg-slate-900 text-slate-300 shadow-2xl transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:translate-x-0 lg:shadow-none ${menuAberto ? 'translate-x-0' : '-translate-x-full'}`}
+        aria-label="Menu principal"
+      >
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] lg:pt-4">
+          <div>
+            <p className="text-lg font-bold text-white">Nobre Embalagens</p>
+            <p className="text-xs text-slate-400">Gestão da fábrica · Fase 1</p>
+          </div>
+          <button className="flex h-10 w-10 items-center justify-center rounded-full text-2xl text-slate-400 hover:bg-slate-800 lg:hidden" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">
+            ×
+          </button>
         </div>
-        <nav className="space-y-5 p-3" onClick={() => setMenuAberto(false)}>
+        <nav className="flex-1 space-y-5 overflow-y-auto overscroll-contain p-3" onClick={() => setMenuAberto(false)}>
           {MENU.map((g) => (
             <div key={g.grupo}>
               <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{g.grupo}</p>
               {g.itens.map(([para, rotulo]) => (
-                <NavLink key={para} to={para} end={para === '/'} className={({ isActive }) => `flex items-center justify-between rounded-lg px-2 py-1.5 text-sm ${isActive ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 hover:text-white'}`}>
+                <NavLink
+                  key={para}
+                  to={para}
+                  end={para === '/'}
+                  className={({ isActive }) => `flex items-center justify-between rounded-lg px-3 py-2.5 text-[15px] lg:px-2 lg:py-1.5 lg:text-sm ${isActive ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 hover:text-white active:bg-slate-800'}`}
+                >
                   {rotulo}
                   {para === '/alertas' && qtdAlertas > 0 && <span className="rounded-full bg-red-500 px-1.5 text-xs text-white">{qtdAlertas}</span>}
                 </NavLink>
@@ -57,57 +104,77 @@ function Layout() {
             </div>
           ))}
         </nav>
-        <div className="border-t border-slate-800 p-4 text-xs">
+        <div className="border-t border-slate-800 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-xs">
           {modo === 'local' ? (
             <p className="text-amber-300">Modo local: os dados ficam só neste navegador. Configure o Supabase para uso real.</p>
           ) : (
             <div className="space-y-2">
               <p className="text-emerald-300">Conectado ao Supabase</p>
               <p className="truncate text-slate-400">{sessao?.user?.email}</p>
-              <button className="text-slate-300 underline" onClick={() => supabase.auth.signOut()}>
+              <button className="py-1 text-slate-300 underline" onClick={() => supabase.auth.signOut()}>
                 Sair
               </button>
             </div>
           )}
         </div>
       </aside>
-      {menuAberto && <div className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" onClick={() => setMenuAberto(false)} />}
+      <div
+        className={`fixed inset-0 z-30 bg-slate-900/50 transition-opacity duration-200 lg:hidden ${menuAberto ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        onClick={() => setMenuAberto(false)}
+        aria-hidden="true"
+      />
 
       <main className="min-w-0 flex-1">
-        <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
-          <button className="rounded border border-slate-300 px-2 py-1 text-sm" onClick={() => setMenuAberto(true)}>
-            ☰ Menu
+        {/* Barra do topo no celular (respeita o notch do iPhone) */}
+        <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur lg:hidden">
+          <button className="relative flex h-11 w-11 items-center justify-center rounded-lg text-slate-700 active:bg-slate-100" onClick={() => setMenuAberto(true)} aria-label="Abrir menu">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            {qtdAlertas > 0 && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />}
           </button>
-          <span className="font-semibold">Nobre Embalagens</span>
-        </div>
-        <div className="mx-auto max-w-7xl p-4 sm:p-8">
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-semibold text-slate-900">{TITULOS[pathname] || 'Nobre Embalagens'}</p>
+            <p className="text-[11px] leading-none text-slate-500">Nobre Embalagens</p>
+          </div>
+        </header>
+
+        <div className="mx-auto max-w-7xl px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-4 sm:p-8">
           {carregando && !state.produtos.length && !state.materias_primas.length ? (
-            <p className="text-slate-500">Carregando dados…</p>
+            <Carregando texto="Carregando dados…" />
           ) : (
-            <Routes>
-              <Route path="/" element={<Painel />} />
-              <Route path="/alertas" element={<Alertas />} />
-              <Route path="/produtos" element={<Produtos />} />
-              <Route path="/materias" element={<Materias />} />
-              <Route path="/fornecedores" element={<Fornecedores />} />
-              <Route path="/compras" element={<Compras />} />
-              <Route path="/estoque" element={<Estoque />} />
-              <Route path="/perdas" element={<Perdas />} />
-              <Route path="/fichas" element={<FichaTecnica />} />
-              <Route path="/producao" element={<Producao />} />
-              <Route path="/custos" element={<CalculadoraCustos />} />
-              <Route path="/folhas" element={<CalculadoraFolhas />} />
-              <Route path="/precos" element={<Precos />} />
-              <Route path="/historico" element={<HistoricoCustos />} />
-              <Route path="/simulador" element={<Simulador />} />
-              <Route path="/auditoria" element={<Auditoria />} />
-            </Routes>
+            <Suspense fallback={<Carregando />}>
+              <Routes>
+                <Route path="/" element={<Painel />} />
+                <Route path="/alertas" element={<Alertas />} />
+                <Route path="/produtos" element={<Produtos />} />
+                <Route path="/materias" element={<Materias />} />
+                <Route path="/fornecedores" element={<Fornecedores />} />
+                <Route path="/compras" element={<Compras />} />
+                <Route path="/estoque" element={<Estoque />} />
+                <Route path="/perdas" element={<Perdas />} />
+                <Route path="/fichas" element={<FichaTecnica />} />
+                <Route path="/producao" element={<Producao />} />
+                <Route path="/custos" element={<CalculadoraCustos />} />
+                <Route path="/folhas" element={<CalculadoraFolhas />} />
+                <Route path="/precos" element={<Precos />} />
+                <Route path="/historico" element={<HistoricoCustos />} />
+                <Route path="/simulador" element={<Simulador />} />
+                <Route path="/auditoria" element={<Auditoria />} />
+                <Route path="*" element={<Painel />} />
+              </Routes>
+            </Suspense>
           )}
         </div>
       </main>
 
       {aviso && (
-        <div className={`fixed bottom-4 right-4 z-[60] max-w-md rounded-lg px-4 py-3 text-sm shadow-lg ${aviso.tipo === 'erro' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}`} onClick={() => setAviso(null)}>
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[60] rounded-xl px-4 py-3 text-sm shadow-lg sm:inset-x-auto sm:bottom-4 sm:right-4 sm:max-w-md ${aviso.tipo === 'erro' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}`}
+          onClick={() => setAviso(null)}
+        >
           {aviso.texto}
         </div>
       )}

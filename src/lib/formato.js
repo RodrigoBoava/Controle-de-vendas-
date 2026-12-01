@@ -45,3 +45,18 @@ export const hojeISO = () => {
 
 export const UNIDADES = { folha: 'folhas', disco: 'discos', kg: 'kg', un: 'un', m: 'm', l: 'L', pacote: 'pacotes', t: 't' }
 export const unidadeFmt = (u) => UNIDADES[u] || u
+
+/**
+ * Converte o que foi digitado para número no formato do JavaScript (ponto decimal).
+ * Aceita "26,30", "26.30", "4.980,00" e "4980". Devolve texto ('' quando vazio).
+ */
+export function normalizarNumero(texto) {
+  let t = String(texto ?? '').replace(/\s/g, '').replace(/[^\d,.-]/g, '')
+  if (!t) return ''
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.').replace(/,/g, '')
+  const negativo = t.startsWith('-')
+  t = t.replace(/-/g, '')
+  const [inteiro, ...resto] = t.split('.')
+  t = resto.length ? `${inteiro}.${resto.join('')}` : inteiro
+  return (negativo ? '-' : '') + t
+}

@@ -2,11 +2,11 @@ import { Link } from 'react-router-dom'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { alertas as calcAlertas, estornados, saldoMaterias } from '../lib/dados/derivados.js'
 import { carregarExemplo } from '../lib/dados/exemplo.js'
-import { moeda, numero, unidadeFmt } from '../lib/formato.js'
+import { hojeISO, moeda, numero, unidadeFmt } from '../lib/formato.js'
 import { Botao, Card, Indicador, Pagina } from '../components/ui.jsx'
 import { CartaoAlerta } from './Alertas.jsx'
 
-const mesAtual = () => new Date().toISOString().slice(0, 7)
+const mesAtual = () => hojeISO().slice(0, 7)
 
 export default function Painel() {
   const { state, executar, modo } = useDados()
@@ -44,7 +44,7 @@ export default function Painel() {
         </Card>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Indicador rotulo="Compras no mês" valor={moeda(comprasMes.reduce((s, c) => s + c.valorTotal, 0), 2)} detalhe={`${comprasMes.length} notas`} />
         <Indicador rotulo="Produção no mês" valor={`${numero(prodMes.reduce((s, p) => s + p.pacotesBons, 0))} pct`} detalhe={`custo ${moeda(prodMes.reduce((s, p) => s + p.custoTotal, 0), 2)}`} />
         <Indicador rotulo="Perdas no mês" valor={moeda(perdasMes.reduce((s, x) => s + (x.custoTotal || 0), 0), 2)} cor="text-red-600" />

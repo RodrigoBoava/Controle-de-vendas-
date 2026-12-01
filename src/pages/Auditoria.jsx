@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useDados } from '../lib/dados/contexto.jsx'
-import { dataHoraFmt } from '../lib/formato.js'
+import { dataHoraFmt, hojeISO } from '../lib/formato.js'
 import { Botao, Card, Etiqueta, Pagina, Selecao, Tabela } from '../components/ui.jsx'
 import Confirmar from '../components/Confirmar.jsx'
 
@@ -38,7 +38,7 @@ export default function Auditoria() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `backup-controle-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = `backup-controle-${hojeISO()}.json`
     a.click()
   }
 

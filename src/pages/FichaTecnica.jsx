@@ -120,8 +120,9 @@ export default function FichaTecnica() {
                     </>
                   )}
                   <div className="sm:col-span-1">
-                    <Botao variante="perigo" onClick={() => setEditando({ ...editando, itens: editando.itens.filter((_, j) => j !== i) })}>
-                      ×
+                    <Botao variante="perigo" className="w-full sm:w-auto" onClick={() => setEditando({ ...editando, itens: editando.itens.filter((_, j) => j !== i) })}>
+                      <span className="sm:hidden">Remover</span>
+                      <span className="hidden sm:inline" aria-label="Remover">×</span>
                     </Botao>
                   </div>
                 </div>
