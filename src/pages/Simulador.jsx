@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useDados } from '../lib/dados/contexto.jsx'
-import { custeioProduto, custosVigentes, precoAtual } from '../lib/dados/derivados.js'
+import { custeioProduto, custosVigentes, precoAtual, ativos } from '../lib/dados/derivados.js'
 import { simularCenario, compararCenarios } from '../lib/calc/simulador.js'
 import { moeda, numero, pctFmt } from '../lib/formato.js'
 import { Botao, Campo, Card, Entrada, Etiqueta, Numero, Pagina, Selecao, Vazio } from '../components/ui.jsx'
@@ -73,7 +73,7 @@ export default function Simulador() {
     <Pagina titulo="Simulador de preços e lucratividade" descricao="Ferramenta de planejamento: não altera estoque, não registra vendas e não muda nenhum custo real.">
       <Card>
         <Campo rotulo="Produto" className="max-w-md">
-          <Selecao opcoes={state.produtos.map((p) => ({ value: p.id, label: p.nome }))} value={produtoId} onChange={(e) => escolher(e.target.value)} />
+          <Selecao opcoes={ativos(state.produtos).map((p) => ({ value: p.id, label: p.nome }))} value={produtoId} onChange={(e) => escolher(e.target.value)} />
         </Campo>
       </Card>
       {produto && !base && <Vazio>Este produto não tem ficha técnica.</Vazio>}

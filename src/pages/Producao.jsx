@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { registrarProducao, estornarProducao, corrigirProducao } from '../lib/dados/servicos.js'
-import { custeioProduto, custosVigentes, porId, saldoMaterias, situacao } from '../lib/dados/derivados.js'
+import { custeioProduto, custosVigentes, porId, saldoMaterias, situacao, ativos } from '../lib/dados/derivados.js'
 import { moeda, numero, dataFmt, hojeISO, unidadeFmt, pctFmt } from '../lib/formato.js'
 import Confirmar from '../components/Confirmar.jsx'
 import { Acoes, Alternar, Botao, BotaoAcao, Campo, Card, Entrada, Etiqueta, Linha, Modal, Numero, Pagina, Selecao, Tabela } from '../components/ui.jsx'
@@ -97,7 +97,7 @@ function NovaProducao({ form, setForm, state, executar }) {
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-4">
           <Campo rotulo="Produto *" className="sm:col-span-2">
-            <Selecao opcoes={state.produtos.filter((p) => p.ativo !== false).map((p) => ({ value: p.id, label: p.nome }))} value={form.produtoId} onChange={(e) => setForm({ ...form, produtoId: e.target.value })} />
+            <Selecao opcoes={ativos(state.produtos).map((p) => ({ value: p.id, label: p.nome }))} value={form.produtoId} onChange={(e) => setForm({ ...form, produtoId: e.target.value })} />
           </Campo>
           <Campo rotulo="Data *">
             <Entrada type="date" value={form.data} onChange={(e) => setForm({ ...form, data: e.target.value })} />
@@ -119,7 +119,7 @@ function NovaProducao({ form, setForm, state, executar }) {
           {form.perdasExtras.map((x, i) => (
             <div key={i} className="grid items-end gap-2 sm:grid-cols-12">
               <Campo rotulo="Matéria-prima" className="sm:col-span-4">
-                <Selecao opcoes={state.materias_primas.map((m) => ({ value: m.id, label: m.nome }))} value={x.materiaId} onChange={(e) => setForm({ ...form, perdasExtras: form.perdasExtras.map((y, j) => (j === i ? { ...y, materiaId: e.target.value } : y)) })} />
+                <Selecao opcoes={ativos(state.materias_primas).map((m) => ({ value: m.id, label: m.nome }))} value={x.materiaId} onChange={(e) => setForm({ ...form, perdasExtras: form.perdasExtras.map((y, j) => (j === i ? { ...y, materiaId: e.target.value } : y)) })} />
               </Campo>
               <Campo rotulo={`Quantidade (${unidadeFmt(materias[x.materiaId]?.unidadeBase || 'un')})`} className="sm:col-span-3">
                 <Numero value={x.quantidade} onChange={(v) => setForm({ ...form, perdasExtras: form.perdasExtras.map((y, j) => (j === i ? { ...y, quantidade: v } : y)) })} />

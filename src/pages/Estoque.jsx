@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { ajustarEstoque } from '../lib/dados/servicos.js'
-import { custosVigentes, movimentosAtivos, porId, saldoMaterias, saldoProdutos, custeioProduto } from '../lib/dados/derivados.js'
+import { custosVigentes, movimentosAtivos, porId, saldoMaterias, saldoProdutos, custeioProduto, ativos } from '../lib/dados/derivados.js'
 import { pesoFolhaKg } from '../lib/calc/papel.js'
 import { moeda, numero, dataFmt, unidadeFmt } from '../lib/formato.js'
 import { Alternar, Botao, Campo, Card, Entrada, Etiqueta, Indicador, Modal, Numero, Pagina, Selecao, Tabela } from '../components/ui.jsx'
@@ -34,7 +34,7 @@ export default function Estoque() {
     setAjuste(null)
   }
 
-  const opcoesItens = [...state.materias_primas.map((m) => ({ value: m.id, label: `Matéria: ${m.nome}` })), ...state.produtos.map((p) => ({ value: p.id, label: `Produto: ${p.nome}` }))]
+  const opcoesItens = [...ativos(state.materias_primas).map((m) => ({ value: m.id, label: `Matéria: ${m.nome}` })), ...ativos(state.produtos).map((p) => ({ value: p.id, label: `Produto: ${p.nome}` }))]
 
   return (
     <Pagina

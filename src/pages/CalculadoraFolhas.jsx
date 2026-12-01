@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useDados } from '../lib/dados/contexto.jsx'
-import { custosVigentes } from '../lib/dados/derivados.js'
+import { custosVigentes, ativos } from '../lib/dados/derivados.js'
 import { pesoFolhaKg, folhasPorKg, kgParaFolhas, folhasParaKg, pecasPorFolha, folhasParaPacotes, areaFolhaM2, folhasPorTonelada, gramaturaEquivalente, papelValido } from '../lib/calc/papel.js'
 import { moeda, numero } from '../lib/formato.js'
 import { Campo, Card, Linha, Numero, Pagina, Selecao } from '../components/ui.jsx'
 
 export default function CalculadoraFolhas() {
   const { state } = useDados()
-  const papeis = state.materias_primas.filter((m) => m.tipo === 'papel')
+  const papeis = ativos(state.materias_primas).filter((m) => m.tipo === 'papel')
   const custos = custosVigentes(state)
   const [p, setP] = useState({ materiaId: '', larguraCm: 80, alturaCm: 100, espessuraMm: '', modoPeso: 'fpt', folhasPorTonelada: '', gramatura: '', preco: '', precoForma: 't', frete: '', freteForma: 't', ipi: '', ipiForma: '%' })
   const [conv, setConv] = useState({ kg: 1000, folhas: 500 })

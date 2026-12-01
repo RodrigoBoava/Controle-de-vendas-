@@ -5,17 +5,62 @@ import { custosVigentes, custeioProduto, fichasDoProduto, porId } from '../lib/d
 import { custearFicha, rotuloCategoria } from '../lib/calc/custos.js'
 import { dataHoraFmt, moeda, numero } from '../lib/formato.js'
 import { Botao, Campo, Card, Entrada, Etiqueta, Numero, Pagina, Selecao, Vazio } from '../components/ui.jsx'
+import { TIPOS_MATERIA, tipoInfo } from '../lib/tipos.js'
 import DetalheCusto from '../components/DetalheCusto.jsx'
 
 const CATEGORIAS = ['energia', 'mao_de_obra', 'outros'].map((c) => ({ value: c, label: rotuloCategoria(c) }))
 
+const ativa = (x) => !x.excluidoEm && x.ativo !== false
+const ordemTipo = Object.fromEntries(TIPOS_MATERIA.map((t, i) => [t.value, i]))
+
+/** Nome + tipo + medida, para distinguir itens com nomes parecidos (ex.: dois "Papel Paraná 120"). */
+function rotuloMateria(m) {
+  const extra =
+    m.tipo === 'papel'
+      ? m.unidadeBase === 'disco'
+        ? m.diametroCm
+          ? `disco Ø ${numero(m.diametroCm)} cm`
+          : 'disco'
+        : m.larguraCm
+          ? `folha ${numero(m.larguraCm)}×${numero(m.alturaCm)}`
+          : 'folha'
+      : m.unidadesPorPacote > 0
+        ? `pct ${numero(m.unidadesPorPacote)} ${m.unidadeBase}`
+        : m.unidadeBase
+  return `${m.nome} · ${tipoInfo(m.tipo).curto} · ${extra}${m.ativo === false || m.excluidoEm ? ' (arquivada)' : ''}`
+}
+
+const linhaMaterial = (materiaId = '', materia) => ({
+  tipo: 'material',
+  materiaId,
+  pecasPorFolha: materia?.unidadeBase === 'disco' ? 1 : '',
+  pecasPorUnidade: 1,
+  quantidadePorPacote: '',
+  desperdicioPct: 0,
+})
+
 export default function FichaTecnica() {
   const { state, executar } = useDados()
-  const [produtoId, setProdutoId] = useState(state.produtos[0]?.id || '')
+  const [produtoId, setProdutoId] = useState(() => state.produtos.find((p) => !p.excluidoEm && p.ativo !== false)?.id || '')
   const [editando, setEditando] = useState(null)
   const [versaoVista, setVersaoVista] = useState(null)
   const custos = custosVigentes(state)
   const materias = porId(state.materias_primas)
+  const materiasAtivas = state.materias_primas.filter(ativa).sort((a, b) => (ordemTipo[a.tipo] ?? 99) - (ordemTipo[b.tipo] ?? 99) || a.nome.localeCompare(b.nome))
+  const produtosAtivos = state.produtos.filter((p) => ativa(p) || p.id === produtoId).sort((a, b) => a.nome.localeCompare(b.nome))
+  const usadasNaFicha = new Set((editando?.itens || []).filter((l) => l.tipo !== 'custo' && l.materiaId).map((l) => l.materiaId))
+  const naoUsadas = materiasAtivas.filter((m) => !usadasNaFicha.has(m.id))
+  /** Opções de uma linha: ativas que ainda não estão em outra linha (+ a própria, mesmo se arquivada). */
+  const opcoesLinha = (atualId) => [
+    ...(atualId && materias[atualId] && !ativa(materias[atualId]) ? [materias[atualId]] : []),
+    ...materiasAtivas.filter((m) => m.id === atualId || !usadasNaFicha.has(m.id)),
+  ].map((m) => ({ value: m.id, label: rotuloMateria(m) }))
+  const adicionarMateria = (m) => {
+    // Reaproveita uma linha vazia, se houver; senão cria uma nova.
+    const vazia = editando.itens.findIndex((l) => l.tipo !== 'custo' && !l.materiaId)
+    const nova = linhaMaterial(m?.id || '', m)
+    setEditando({ ...editando, itens: vazia >= 0 && m ? editando.itens.map((l, j) => (j === vazia ? nova : l)) : [...editando.itens, nova] })
+  }
   const versoes = produtoId ? fichasDoProduto(state, produtoId) : []
   const atual = versoes[0]
   const exibida = versaoVista ? versoes.find((v) => v.id === versaoVista) : atual
@@ -29,7 +74,7 @@ export default function FichaTecnica() {
 
   function iniciarEdicao() {
     setVersaoVista(null)
-    setEditando(atual ? { unidadesPorPacote: atual.unidadesPorPacote, itens: structuredClone(atual.itens), observacao: '' } : { unidadesPorPacote: 25, itens: [{ tipo: 'material', materiaId: '', pecasPorFolha: '', pecasPorUnidade: 1, quantidadePorPacote: '', desperdicioPct: 0 }], observacao: '' })
+    setEditando(atual ? { unidadesPorPacote: atual.unidadesPorPacote, itens: structuredClone(atual.itens), observacao: '' } : { unidadesPorPacote: 25, itens: [linhaMaterial()], observacao: '' })
   }
 
   const setLinha = (i, campos) => setEditando({ ...editando, itens: editando.itens.map((l, j) => (j === i ? { ...l, ...campos } : l)) })
@@ -56,7 +101,7 @@ export default function FichaTecnica() {
       <Card>
         <Campo rotulo="Produto" className="max-w-md">
           <Selecao
-            opcoes={state.produtos.map((p) => ({ value: p.id, label: p.nome }))}
+            opcoes={produtosAtivos.map((p) => ({ value: p.id, label: p.nome }))}
             value={produtoId}
             onChange={(e) => {
               setProdutoId(e.target.value)
@@ -79,9 +124,13 @@ export default function FichaTecnica() {
               const m = materias[l.materiaId]
               return (
                 <div key={i} className="grid items-end gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-12">
+                  <p className="text-xs font-semibold uppercase text-slate-500 sm:col-span-12">
+                    {l.tipo === 'custo' ? 'Custo adicional' : `Matéria-prima ${editando.itens.slice(0, i + 1).filter((x) => x.tipo !== 'custo').length}`}
+                    {m && <span className="ml-2 font-normal normal-case text-slate-400">{tipoInfo(m.tipo).curto}</span>}
+                  </p>
                   {l.tipo === 'custo' ? (
                     <>
-                      <Campo rotulo="Custo adicional" className="sm:col-span-3">
+                      <Campo rotulo="Tipo de custo" className="sm:col-span-3">
                         <Selecao vazio={null} opcoes={CATEGORIAS} value={l.categoria} onChange={(e) => setLinha(i, { categoria: e.target.value })} />
                       </Campo>
                       <Campo rotulo="Descrição" className="sm:col-span-4">
@@ -94,7 +143,7 @@ export default function FichaTecnica() {
                   ) : (
                     <>
                       <Campo rotulo="Matéria-prima" className="sm:col-span-4">
-                        <Selecao opcoes={state.materias_primas.map((x) => ({ value: x.id, label: x.nome }))} value={l.materiaId} onChange={(e) => setLinha(i, { materiaId: e.target.value, ...(materias[e.target.value]?.unidadeBase === 'disco' ? { pecasPorFolha: 1, pecasPorUnidade: l.pecasPorUnidade || 1 } : {}) })} />
+                        <Selecao opcoes={opcoesLinha(l.materiaId)} value={l.materiaId} onChange={(e) => setLinha(i, { materiaId: e.target.value, ...(materias[e.target.value]?.unidadeBase === 'disco' ? { pecasPorFolha: 1, pecasPorUnidade: l.pecasPorUnidade || 1 } : {}) })} />
                       </Campo>
                       {m?.unidadeBase === 'disco' ? (
                         <Campo rotulo="Discos por unidade" ajuda="Ex.: 1 tampa por caixa" className="sm:col-span-4">
@@ -128,10 +177,24 @@ export default function FichaTecnica() {
                 </div>
               )
             })}
+            {naoUsadas.length > 0 && (
+              <div className="rounded-lg border border-dashed border-indigo-200 bg-indigo-50/40 p-3">
+                <p className="mb-2 text-xs font-semibold uppercase text-indigo-700">Adicionar matéria-prima à ficha (toque em cada uma que o produto usa)</p>
+                <div className="flex flex-wrap gap-2">
+                  {naoUsadas.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => adicionarMateria(m)}
+                      className="min-h-10 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 active:bg-indigo-100"
+                    >
+                      + {m.nome} <span className="text-xs text-slate-400">{tipoInfo(m.tipo).curto}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Botao variante="fantasma" onClick={() => setEditando({ ...editando, itens: [...editando.itens, { tipo: 'material', materiaId: '', pecasPorFolha: '', pecasPorUnidade: 1, quantidadePorPacote: '', desperdicioPct: 0 }] })}>
-                + Matéria-prima
-              </Botao>
               <Botao variante="fantasma" onClick={() => setEditando({ ...editando, itens: [...editando.itens, { tipo: 'custo', categoria: 'energia', descricao: '', valorPorPacote: '' }] })}>
                 + Custo adicional (energia, mão de obra…)
               </Botao>

@@ -245,3 +245,8 @@ export function comprasSuspeitas(state, custos = custosVigentes(state)) {
     .map((m) => ({ materia: m, item: itens[custos[m.id]?.origem?.itemId], origem: custos[m.id]?.origem }))
     .filter(({ materia, item }) => item && item.unidade !== 'pacote' && !(Number(item.fator) > 1) && Number(item.quantidadeBase) < Number(materia.unidadesPorPacote))
 }
+
+/** Cadastros em uso (sem arquivados e excluídos), em ordem alfabética — para listas de seleção. */
+export function ativos(lista = []) {
+  return lista.filter((x) => !x.excluidoEm && x.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome))
+}

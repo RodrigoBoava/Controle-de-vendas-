@@ -30,7 +30,7 @@ export default function HistoricoCustos() {
     <Pagina titulo="Histórico de custos" descricao="Evolução do custo de cada matéria-prima, compra a compra, e o impacto de cada alteração no custo e na margem dos produtos. Vendas e produções antigas mantêm o custo da época.">
       <Card>
         <Campo rotulo="Matéria-prima" className="max-w-md">
-          <Selecao opcoes={state.materias_primas.map((m) => ({ value: m.id, label: m.nome }))} value={materiaId} onChange={(e) => { setMateriaId(e.target.value); setItemSel(null) }} />
+          <Selecao opcoes={state.materias_primas.filter((m) => !m.excluidoEm).sort((a, b) => a.nome.localeCompare(b.nome)).map((m) => ({ value: m.id, label: m.ativo === false ? `${m.nome} (arquivada)` : m.nome }))} value={materiaId} onChange={(e) => { setMateriaId(e.target.value); setItemSel(null) }} />
         </Campo>
       </Card>
       {!tempo.length ? (

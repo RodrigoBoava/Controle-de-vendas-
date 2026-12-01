@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useDados } from '../lib/dados/contexto.jsx'
-import { custeioProduto, porId, saldoMaterias } from '../lib/dados/derivados.js'
+import { custeioProduto, porId, saldoMaterias, ativos } from '../lib/dados/derivados.js'
 import { numero, unidadeFmt } from '../lib/formato.js'
 import { Campo, Card, Etiqueta, Numero, Pagina, Selecao, Tabela, Vazio } from '../components/ui.jsx'
 import DetalheCusto from '../components/DetalheCusto.jsx'
@@ -28,7 +28,7 @@ export default function CalculadoraCustos() {
       <Card>
         <div className="grid gap-4 sm:grid-cols-3">
           <Campo rotulo="Produto" className="sm:col-span-2">
-            <Selecao opcoes={state.produtos.map((p) => ({ value: p.id, label: p.nome }))} value={produtoId} onChange={(e) => setProdutoId(e.target.value)} />
+            <Selecao opcoes={ativos(state.produtos).map((p) => ({ value: p.id, label: p.nome }))} value={produtoId} onChange={(e) => setProdutoId(e.target.value)} />
           </Campo>
           <Campo rotulo="Pacotes">
             <Numero value={pacotes} onChange={setPacotes} />

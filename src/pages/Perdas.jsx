@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { registrarPerda, estornarPerda } from '../lib/dados/servicos.js'
-import { estornados, porId } from '../lib/dados/derivados.js'
+import { estornados, porId, ativos } from '../lib/dados/derivados.js'
 import { moeda, numero, dataFmt, hojeISO, unidadeFmt, pctFmt } from '../lib/formato.js'
 import Confirmar from '../components/Confirmar.jsx'
 import { Acoes, Alternar, Botao, BotaoAcao, Campo, Card, Entrada, Etiqueta, Indicador, Modal, Numero, Pagina, Selecao, Tabela } from '../components/ui.jsx'
@@ -117,7 +117,7 @@ export default function Perdas() {
         {form && (
           <div className="space-y-4">
             <Campo rotulo="Item">
-              <Selecao opcoes={[...state.materias_primas.map((m) => ({ value: m.id, label: `Matéria: ${m.nome}` })), ...state.produtos.map((p) => ({ value: p.id, label: `Produto acabado: ${p.nome} (pacotes)` }))]} value={form.alvo} onChange={(e) => setForm({ ...form, alvo: e.target.value })} />
+              <Selecao opcoes={[...ativos(state.materias_primas).map((m) => ({ value: m.id, label: `Matéria: ${m.nome}` })), ...ativos(state.produtos).map((p) => ({ value: p.id, label: `Produto acabado: ${p.nome} (pacotes)` }))]} value={form.alvo} onChange={(e) => setForm({ ...form, alvo: e.target.value })} />
             </Campo>
             <div className="grid gap-4 sm:grid-cols-2">
               <Campo rotulo={`Quantidade (${materias[form.alvo] ? unidadeFmt(materias[form.alvo].unidadeBase) : 'pacotes'})`}>
