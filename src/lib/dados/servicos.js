@@ -847,3 +847,38 @@ export async function cancelarRecebimento(db, state, recebimentoId, motivo) {
   ])
   return est
 }
+
+// ------------------------------------------------------- Dados da empresa
+
+export const EMPRESA_PADRAO = {
+  razaoSocial: 'Nobre Embalagens',
+  cnpj: '',
+  inscricaoEstadual: '',
+  endereco: '',
+  cidade: 'Ibiúna',
+  uf: 'SP',
+  cep: '',
+  telefone: '',
+  email: '',
+  pixTipo: 'cnpj',
+  pixChave: '',
+  pixNome: '',
+  pixCidade: '',
+  mensagem: 'Obrigado pela preferência!',
+}
+
+/** Dados da empresa (cabeçalho do pedido e Pix). Ficam em configuracoes, chave "empresa". */
+export function dadosEmpresa(state) {
+  const c = state.configuracoes.find((x) => x.chave === 'empresa')
+  return { ...EMPRESA_PADRAO, ...(c?.valor || {}) }
+}
+
+export async function salvarEmpresa(db, state, dados) {
+  if (!String(dados.razaoSocial || '').trim()) throw erro('Informe o nome da empresa.')
+  if (dados.pixChave && !dados.pixTipo) throw erro('Escolha o tipo da chave Pix.')
+  const valor = Object.fromEntries(Object.keys(EMPRESA_PADRAO).map((k) => [k, String(dados[k] ?? '').trim()]))
+  const atual = state.configuracoes.find((x) => x.chave === 'empresa')
+  if (atual) await db.alterar('configuracoes', atual.id, { valor })
+  else await db.inserir('configuracoes', [{ id: novoId(), chave: 'empresa', valor, criadoEm: agora() }])
+  await db.inserir('auditoria', [auditoria('alterar', 'configuracoes', atual?.id || 'empresa', { nome: valor.razaoSocial })])
+}

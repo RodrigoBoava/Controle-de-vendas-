@@ -206,3 +206,8 @@ export function relatorioVendas({ vendas, recebimentos = [], produtos = {}, clie
     fatias,
   }
 }
+
+/** Número exibido no pedido: o informado na venda ou um gerado da data + id (ex.: 261201-3F2A). */
+export function numeroPedido(v) {
+  return v.numero || `${v.data.replaceAll('-', '').slice(2)}-${v.id.slice(0, 4).toUpperCase()}`
+}

@@ -145,6 +145,9 @@ export default function Vendas() {
               valor: (v) =>
                 v._apagado ? null : (
                   <Acoes>
+                    <Link to={`/documento/${v.id}`} className="inline-flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium text-indigo-600 hover:bg-indigo-50 sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs">
+                      Pedido / PDF
+                    </Link>
                     {v.saldo > 0.005 && <BotaoAcao onClick={() => setReceber({ vendaId: v.id, data: hoje, valor: Number(v.saldo.toFixed(2)), forma: v.formaPagamento, observacao: '' })}>Receber</BotaoAcao>}
                     <BotaoAcao cor="neutro" onClick={() => editar(v)}>
                       Editar
@@ -523,13 +526,16 @@ function DetalheVenda({ vendaId, aoFechar, aoEditar, aoReceber }) {
           </div>
         </div>
 
-        {sit === 'ativa' && (
-          <div className="flex justify-end">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          {sit === 'ativa' && (
             <Botao variante="secundario" onClick={() => aoEditar(v)}>
               Editar venda
             </Botao>
-          </div>
-        )}
+          )}
+          <Link to={`/documento/${v.id}`} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700 sm:min-h-9">
+            Pedido com Pix (PDF / WhatsApp)
+          </Link>
+        </div>
       </div>
       <Confirmar
         aberto={!!cancelarRec}

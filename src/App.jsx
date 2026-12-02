@@ -25,6 +25,8 @@ const Auditoria = lazy(() => import('./pages/Auditoria.jsx'))
 const Clientes = lazy(() => import('./pages/Clientes.jsx'))
 const Vendas = lazy(() => import('./pages/Vendas.jsx'))
 const RelatorioVendas = lazy(() => import('./pages/RelatorioVendas.jsx'))
+const Empresa = lazy(() => import('./pages/Empresa.jsx'))
+const Documento = lazy(() => import('./pages/Documento.jsx'))
 
 const MENU = [
   { grupo: 'Visão geral', itens: [['/', 'Painel'], ['/alertas', 'Alertas de margem']] },
@@ -33,7 +35,7 @@ const MENU = [
   { grupo: 'Compras e estoque', itens: [['/compras', 'Compras e notas'], ['/estoque', 'Estoque'], ['/perdas', 'Perdas e desperdício']] },
   { grupo: 'Fabricação', itens: [['/fichas', 'Fichas técnicas'], ['/producao', 'Produção'], ['/custos', 'Calculadora de custos'], ['/folhas', 'Calculadora de folhas']] },
   { grupo: 'Preços', itens: [['/precos', 'Preços e margens'], ['/historico', 'Histórico de custos'], ['/simulador', 'Simulador']] },
-  { grupo: 'Controle', itens: [['/auditoria', 'Rastreabilidade']] },
+  { grupo: 'Controle', itens: [['/empresa', 'Dados da empresa'], ['/auditoria', 'Rastreabilidade']] },
 ]
 const TITULOS = Object.fromEntries(MENU.flatMap((g) => g.itens))
 
@@ -122,6 +124,21 @@ function Layout() {
   }
   if (supabase && !sessao) return <Login />
 
+  // Pedido de venda: folha limpa, sem menu (para imprimir e salvar em PDF)
+  if (pathname.startsWith('/documento/')) {
+    return carregando && !state.vendas.length ? (
+      <div className="flex min-h-dvh items-center justify-center">
+        <Carregando texto="Carregando pedido…" />
+      </div>
+    ) : (
+      <Suspense fallback={<Carregando />}>
+        <Routes>
+          <Route path="/documento/:id" element={<Documento />} />
+        </Routes>
+      </Suspense>
+    )
+  }
+
   return (
     <div className="min-h-dvh bg-slate-50 lg:flex">
       {/* Menu lateral: fixo no computador, gaveta deslizante no celular */}
@@ -129,10 +146,12 @@ function Layout() {
         className={`fixed inset-y-0 left-0 z-40 flex w-[min(18rem,85vw)] flex-col bg-slate-900 text-slate-300 shadow-2xl transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:translate-x-0 lg:shadow-none ${menuAberto ? 'translate-x-0' : '-translate-x-full'}`}
         aria-label="Menu principal"
       >
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] lg:pt-4">
-          <div>
-            <p className="text-lg font-bold text-white">Nobre Embalagens</p>
-            <p className="text-xs text-slate-400">Gestão da fábrica · Fase 1</p>
+        <div className="flex items-start justify-between gap-2 border-b border-slate-800 px-5 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] lg:pt-4">
+          <div className="min-w-0 flex-1">
+            <div className="rounded-xl bg-white px-3 py-2">
+              <img src="/logo.webp" alt="Nobre Embalagens" className="mx-auto h-20 w-auto" />
+            </div>
+            <p className="mt-2 text-xs text-slate-400">Gestão da fábrica</p>
           </div>
           <button className="flex h-10 w-10 items-center justify-center rounded-full text-2xl text-slate-400 hover:bg-slate-800 lg:hidden" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">
             ×
@@ -185,6 +204,7 @@ function Layout() {
             </svg>
             {qtdAlertas > 0 && <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />}
           </button>
+          <img src="/icone-192.png" alt="" className="h-9 w-9 shrink-0 rounded-lg border border-slate-200" />
           <div className="min-w-0">
             <p className="truncate text-[15px] font-semibold text-slate-900">{TITULOS[pathname] || 'Nobre Embalagens'}</p>
             <p className="text-[11px] leading-none text-slate-500">Nobre Embalagens</p>
@@ -202,6 +222,7 @@ function Layout() {
                 <Route path="/vendas" element={<Vendas />} />
                 <Route path="/vendas/relatorio" element={<RelatorioVendas />} />
                 <Route path="/clientes" element={<Clientes />} />
+                <Route path="/empresa" element={<Empresa />} />
                 <Route path="/produtos" element={<Produtos />} />
                 <Route path="/materias" element={<Materias />} />
                 <Route path="/fornecedores" element={<Fornecedores />} />

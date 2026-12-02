@@ -57,3 +57,17 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Impressão do pedido de venda: A4, cores fiéis e sem o menu do sistema */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

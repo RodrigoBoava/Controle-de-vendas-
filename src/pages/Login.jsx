@@ -26,8 +26,8 @@ export default function Login() {
     <div className="flex min-h-dvh items-center justify-center bg-slate-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))]">
       <form onSubmit={entrar} className="w-full max-w-sm space-y-4 rounded-xl bg-white p-6 shadow-xl">
         <div>
-          <img src="/icone-192.png" alt="" className="mb-3 h-12 w-12 rounded-xl" />
-          <h1 className="text-xl font-bold text-slate-900">Nobre Embalagens</h1>
+          <img src="/logo.webp" alt="Nobre Embalagens" className="mx-auto mb-2 h-28 w-auto" />
+          <h1 className="sr-only">Nobre Embalagens</h1>
           <p className="text-sm text-slate-500">Gestão da fábrica</p>
         </div>
         <Campo rotulo="E-mail">
