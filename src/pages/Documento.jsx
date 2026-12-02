@@ -6,7 +6,7 @@ import { dadosEmpresa } from '../lib/dados/servicos.js'
 import { financeiroVendas, porId, situacao } from '../lib/dados/derivados.js'
 import { numeroPedido, rotuloForma, STATUS } from '../lib/calc/vendas.js'
 import { codigoPix, normalizarChave } from '../lib/pix.js'
-import { dataFmt, linkWhatsapp, moeda, numero } from '../lib/formato.js'
+import { dataFmt, formatarDocumento, linkWhatsapp, moeda, numero, tipoDocumento } from '../lib/formato.js'
 import { Botao } from '../components/ui.jsx'
 
 function Linha({ rotulo, valor, forte, cor = '' }) {
@@ -35,7 +35,7 @@ export default function Documento() {
     try {
       pix = codigoPix({
         chave: normalizarChave(emp.pixChave, emp.pixTipo),
-        nome: emp.pixNome || emp.razaoSocial,
+        nome: emp.pixNome || emp.titular,
         cidade: emp.pixCidade || emp.cidade,
         valor: saldo,
         txid: `PED${num}`,
@@ -58,11 +58,11 @@ export default function Documento() {
   useEffect(() => {
     if (!venda) return
     const antes = document.title
-    document.title = `Pedido ${num} - ${emp.razaoSocial}`
+    document.title = `Pedido ${num} - ${emp.nome}`
     return () => {
       document.title = antes
     }
-  }, [venda, num, emp.razaoSocial])
+  }, [venda, num, emp.nome])
 
   if (!venda) {
     return (
@@ -90,7 +90,7 @@ export default function Documento() {
   }
 
   const textoWhats = [
-    `Olá${cliente.nome ? `, ${cliente.nome}` : ''}! Segue o pedido nº ${num} da ${emp.razaoSocial}:`,
+    `Olá${cliente.nome ? `, ${cliente.nome}` : ''}! Segue o pedido nº ${num} da ${emp.nome}:`,
     ...itens.map((i) => `• ${numero(i.quantidade, 2)} ${i.unidade === 'un' ? 'un' : 'pct'} ${produtos[i.produtoId]?.nome || ''} — ${moeda(i.valorTotal, 2)}`),
     `Total: ${moeda(venda.valorTotal, 2)}`,
     saldo > 0 && saldo < venda.valorTotal - 0.005 ? `Falta pagar: ${moeda(saldo, 2)}` : '',
@@ -137,10 +137,16 @@ export default function Documento() {
 
         <header className="flex flex-col gap-4 border-b-2 border-[#1e3a5f] pb-4 sm:flex-row sm:items-center sm:justify-between print:flex-row print:items-center print:justify-between">
           <div className="flex items-center gap-4">
-            <img src="/logo.webp" alt={emp.razaoSocial} className="h-20 w-auto sm:h-24" />
+            <img src="/logo.webp" alt={emp.nome} className="h-20 w-auto sm:h-24" />
             <div className="text-xs text-slate-600">
-              <p className="text-base font-bold text-[#1e3a5f]">{emp.razaoSocial}</p>
-              {emp.cnpj && <p>CNPJ {emp.cnpj}{emp.inscricaoEstadual && ` · IE ${emp.inscricaoEstadual}`}</p>}
+              <p className="text-base font-bold text-[#1e3a5f]">{emp.nome}</p>
+              {emp.titular && emp.titular !== emp.nome && <p className="font-medium text-slate-700">{emp.titular}</p>}
+              {emp.cnpj && (
+                <p>
+                  {tipoDocumento(emp.cnpj)} {formatarDocumento(emp.cnpj)}
+                  {emp.inscricaoEstadual && ` · IE ${emp.inscricaoEstadual}`}
+                </p>
+              )}
               {endereco && <p>{endereco}</p>}
               {(emp.telefone || emp.email) && <p>{[emp.telefone, emp.email].filter(Boolean).join(' · ')}</p>}
             </div>
@@ -217,9 +223,9 @@ export default function Documento() {
                   </p>
                   <p className="mt-1 text-slate-600">Abra o app do seu banco, escolha Pix › Ler QR Code, ou use o Pix copia e cola abaixo.</p>
                   <p className="mt-1 text-slate-600">
-                    Chave ({emp.pixTipo === 'aleatoria' ? 'aleatória' : emp.pixTipo}): <strong className="break-all">{emp.pixChave}</strong>
+                    Chave ({emp.pixTipo === 'aleatoria' ? 'aleatória' : emp.pixTipo === 'cpf' || emp.pixTipo === 'cnpj' ? emp.pixTipo.toUpperCase() : emp.pixTipo}): <strong className="break-all">{emp.pixTipo === 'cpf' || emp.pixTipo === 'cnpj' ? formatarDocumento(emp.pixChave) : emp.pixChave}</strong>
                   </p>
-                  <p className="mt-1 text-slate-600">Favorecido: {emp.pixNome || emp.razaoSocial}</p>
+                  <p className="mt-1 text-slate-600">Favorecido: {emp.pixNome || emp.titular}</p>
                   <p className="mt-2 break-all rounded bg-slate-100 p-2 font-mono text-[10px] leading-tight text-slate-700">{pix}</p>
                 </div>
               </div>
@@ -248,7 +254,7 @@ export default function Documento() {
 
         <footer className="mt-8 border-t border-slate-200 pt-3 text-center text-[11px] text-slate-500">
           {emp.mensagem && <p className="mb-1 text-sm font-medium text-[#1e3a5f]">{emp.mensagem}</p>}
-          <p>Documento sem valor fiscal · Pedido de venda / recibo · {emp.razaoSocial}</p>
+          <p>Documento sem valor fiscal · Pedido de venda / recibo · {emp.nome}</p>
         </footer>
       </article>
     </div>

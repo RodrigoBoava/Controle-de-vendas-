@@ -68,3 +68,38 @@ export function linkWhatsapp(telefone) {
   if (!n.startsWith('55')) n = `55${n}`
   return `https://wa.me/${n}`
 }
+
+/** "CPF" (11 dígitos) ou "CNPJ" (14 dígitos). */
+export function tipoDocumento(doc) {
+  const n = String(doc || '').replace(/\D/g, '')
+  return n.length === 11 ? 'CPF' : n.length === 14 ? 'CNPJ' : 'CPF/CNPJ'
+}
+
+/** Formata 11 dígitos como 000.000.000-00 e 14 como 00.000.000/0000-00. */
+export function formatarDocumento(doc) {
+  const n = String(doc || '').replace(/\D/g, '')
+  if (n.length === 11) return n.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+  if (n.length === 14) return n.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+  return String(doc || '')
+}
+
+/** Confere os dígitos verificadores de um CPF ou CNPJ. */
+export function documentoValido(doc) {
+  const n = String(doc || '').replace(/\D/g, '')
+  if (/^(\d)\1+$/.test(n)) return false
+  const dv = (base, pesos) => {
+    const s = pesos.reduce((t, p, i) => t + Number(base[i]) * p, 0) % 11
+    return s < 2 ? 0 : 11 - s
+  }
+  if (n.length === 11) {
+    const d1 = dv(n, [10, 9, 8, 7, 6, 5, 4, 3, 2])
+    const d2 = dv(n, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2])
+    return d1 === Number(n[9]) && d2 === Number(n[10])
+  }
+  if (n.length === 14) {
+    const d1 = dv(n, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    const d2 = dv(n, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    return d1 === Number(n[12]) && d2 === Number(n[13])
+  }
+  return false
+}

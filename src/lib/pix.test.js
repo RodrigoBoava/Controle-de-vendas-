@@ -19,3 +19,12 @@ describe('Pix copia e cola', () => {
     expect(normalizarChave('Contato@Nobre.com', 'email')).toBe('contato@nobre.com')
   })
 })
+
+describe('Pix com chave CPF', () => {
+  it('usa só os números do CPF e o nome do titular sem acento', () => {
+    const c = codigoPix({ chave: normalizarChave('529.982.247-25', 'cpf'), nome: 'Márcia Exemplo da Silva', cidade: 'Ibiúna', valor: 10 })
+    expect(c).toContain('011152998224725')
+    expect(c).toContain('5923Marcia Exemplo da Silva')
+    expect(c.slice(-4)).toBe(crc16(c.slice(0, -4)))
+  })
+})
