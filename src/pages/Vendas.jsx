@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { cancelarRecebimento, cancelarVenda, corrigirVenda, precoPadraoPacote, registrarRecebimento, registrarVenda, salvarCliente } from '../lib/dados/servicos.js'
 import { ativos, custosVigentes, fichaAtual, financeiroVendas, porId, resultadoProduto, saldoProdutos, situacao, vendasAtivas } from '../lib/dados/derivados.js'
@@ -37,6 +37,14 @@ export default function Vendas() {
   const [detalhe, setDetalhe] = useState(null)
   const [receber, setReceber] = useState(null)
   const [cancelar, setCancelar] = useState(null)
+
+  // Atalho "+ Venda" da barra inferior: abre o formulário (cada toque tem uma marca nova).
+  const { state: navState } = useLocation()
+  const [ultimoAtalho, setUltimoAtalho] = useState(null)
+  if (navState?.novaVenda && navState.novaVenda !== ultimoAtalho) {
+    setUltimoAtalho(navState.novaVenda)
+    if (state.produtos.length) setForm(novaVenda())
+  }
 
   const hoje = hojeISO()
   const fin = financeiroVendas(state, hoje)
@@ -91,8 +99,8 @@ export default function Vendas() {
       {!state.produtos.length && <Vazio>Cadastre seus produtos antes de registrar vendas.</Vazio>}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-        <Indicador rotulo="Vendido no mês" valor={moeda(vendidoMes, 2)} detalhe={`${lista.filter((v) => v.data.startsWith(mes)).length} vendas`} />
-        <Indicador rotulo="A receber" valor={moeda(aReceber, 2)} cor={aReceber > 0 ? 'text-indigo-700' : 'text-slate-900'} detalhe={`${lista.filter((v) => v.saldo > 0.005).length} vendas em aberto`} />
+        <Indicador rotulo="Vendido no mês" valor={moeda(vendidoMes, 2)} detalhe={`${lista.filter((v) => v.data.startsWith(mes)).length} ${lista.filter((v) => v.data.startsWith(mes)).length === 1 ? 'venda' : 'vendas'}`} />
+        <Indicador rotulo="A receber" valor={moeda(aReceber, 2)} cor={aReceber > 0 ? 'text-indigo-700' : 'text-slate-900'} detalhe={`${lista.filter((v) => v.saldo > 0.005).length} ${lista.filter((v) => v.saldo > 0.005).length === 1 ? 'venda' : 'vendas'} em aberto`} />
         <Indicador rotulo="Vencido" valor={moeda(vencido, 2)} cor={vencido > 0 ? 'text-red-600' : 'text-emerald-600'} detalhe={vencido > 0 ? 'cobrar clientes' : 'nada vencido'} />
       </div>
 
@@ -104,7 +112,7 @@ export default function Vendas() {
               const n = f.value === 'todas' ? lista.length : lista.filter((v) => (f.value === 'aberto' ? v.saldo > 0.005 : f.value === 'vencido' ? v.status === 'vencido' : v.status === 'pago')).length
               const ativo = filtro === f.value
               return (
-                <button key={f.value} type="button" onClick={() => setFiltro(f.value)} className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium ${ativo ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                <button key={f.value} type="button" onClick={() => setFiltro(f.value)} className={`min-h-11 shrink-0 rounded-full border px-3.5 py-1.5 sm:min-h-0 text-sm font-medium ${ativo ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
                   {f.rotulo} <span className={ativo ? 'text-indigo-200' : 'text-slate-400'}>{n}</span>
                 </button>
               )
@@ -231,7 +239,7 @@ function FormVenda({ inicial, aoFechar }) {
     <Modal titulo={v.corrigindo ? 'Editar venda' : 'Nova venda'} aberto aoFechar={aoFechar} largo>
       <div className="space-y-5">
         {/* Cliente */}
-        <div className="grid min-w-0 gap-4 sm:grid-cols-4">
+        <div className="grid grid-cols-1 min-w-0 gap-4 sm:grid-cols-4">
           <Campo rotulo="Cliente *" className="sm:col-span-2">
             <div className="flex gap-2">
               <Selecao className="flex-1" opcoes={clientesOpc.map((c) => ({ value: c.id, label: c.cidade ? `${c.nome} · ${c.cidade}` : c.nome }))} value={v.clienteId} onChange={(e) => setV({ ...v, clienteId: e.target.value })} />
@@ -255,7 +263,7 @@ function FormVenda({ inicial, aoFechar }) {
             const l = linhas[i]
             const est = it.produtoId ? estoque[it.produtoId] || 0 : null
             return (
-              <div key={i} className="grid min-w-0 items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12">
+              <div key={i} className="grid grid-cols-1 min-w-0 items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12">
                 <Campo rotulo={`Produto ${v.itens.length > 1 ? i + 1 : ''}`} className="sm:col-span-4">
                   <Selecao
                     opcoes={produtosOpc.map((p) => ({ value: p.id, label: p.nome }))}
@@ -307,7 +315,7 @@ function FormVenda({ inicial, aoFechar }) {
         </div>
 
         {/* Valores e pagamento */}
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <Campo rotulo="Desconto (R$)">
@@ -336,7 +344,7 @@ function FormVenda({ inicial, aoFechar }) {
                 ))}
               </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Campo rotulo={v.pagamento === 'pago' ? 'Como pagou' : 'Como vai pagar'}>
                 <Selecao vazio={null} opcoes={FORMAS_PAGAMENTO} value={v.forma} onChange={(e) => setV({ ...v, forma: e.target.value })} />
               </Campo>
@@ -449,7 +457,7 @@ function DetalheVenda({ vendaId, aoFechar, aoEditar, aoReceber }) {
           ]}
         />
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="space-y-1 rounded-xl bg-slate-50 p-4 text-sm">
             <div className="flex justify-between">
               <span>Produtos</span>
@@ -551,7 +559,7 @@ function FormRecebimento({ inicial, aoFechar }) {
 
   return (
     <Modal titulo={`Receber de ${cliente?.nome || ''}`} aberto aoFechar={aoFechar}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Campo rotulo="Valor recebido (R$)" ajuda={`Em aberto: ${moeda(inicial.valor, 2)}`}>
           <Numero value={r.valor} onChange={(x) => setR({ ...r, valor: x })} />
         </Campo>

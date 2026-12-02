@@ -65,7 +65,7 @@ export default function RelatorioVendas() {
       </Card>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Indicador rotulo="Faturamento" valor={moeda(t.receita, 2)} detalhe={`${t.vendas} vendas · ticket médio ${moeda(t.ticketMedio, 2)}`} />
+        <Indicador rotulo="Faturamento" valor={moeda(t.receita, 2)} detalhe={`${t.vendas} ${t.vendas === 1 ? 'venda' : 'vendas'} · ticket médio ${moeda(t.ticketMedio, 2)}`} />
         <Indicador rotulo="Lucro bruto" valor={moeda(t.lucroBruto, 2)} cor={t.lucroBruto < 0 ? 'text-red-600' : 'text-emerald-700'} detalhe={`margem ${pctFmt(t.margemPct)}`} />
         <Indicador rotulo="Pacotes vendidos" valor={numero(t.pacotes, 1)} detalhe={t.unidades ? `${numero(t.unidades, 0)} unidades` : null} />
         <Indicador rotulo="A receber (deste período)" valor={moeda(t.aReceber, 2)} cor={t.aReceber > 0 ? 'text-indigo-700' : 'text-slate-900'} detalhe={`recebido no período: ${moeda(t.recebidoNoPeriodo, 2)}`} />
@@ -120,7 +120,7 @@ export default function RelatorioVendas() {
                 </tr>
               }
             />
-            <div className="mt-4 grid gap-1 border-t border-slate-100 pt-3 text-sm text-slate-600 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-1 border-t border-slate-100 pt-3 text-sm text-slate-600 sm:grid-cols-2">
               <p>
                 Impostos e despesas estimados (cadastro de cada produto): <strong>{moeda(t.impostos + t.despesas, 2)}</strong>
               </p>
@@ -135,7 +135,7 @@ export default function RelatorioVendas() {
             </div>
           </Card>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Card titulo={tipo === 'ano' ? 'Mês a mês' : tipo === 'mes' ? 'Semana a semana' : 'Dia a dia'}>
               <ul className="space-y-2 text-sm">
                 {rel.fatias.map((f) => (

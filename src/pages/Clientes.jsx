@@ -93,7 +93,7 @@ export default function Clientes() {
 
 export function FormCliente({ form, setForm, aoSalvar, aoCancelar }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Campo rotulo="Nome / razão social *" className="sm:col-span-2">
         <Entrada value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} autoFocus placeholder="Ex.: Pizzaria Bella Napoli" />
       </Campo>

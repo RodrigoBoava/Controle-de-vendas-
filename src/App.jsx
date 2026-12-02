@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { HashRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { DadosProvider, supabase, useDados } from './lib/dados/contexto.jsx'
 import { alertas as calcAlertas } from './lib/dados/derivados.js'
 import { useTravarRolagem } from './components/ui.jsx'
@@ -36,6 +36,61 @@ const MENU = [
   { grupo: 'Controle', itens: [['/auditoria', 'Rastreabilidade']] },
 ]
 const TITULOS = Object.fromEntries(MENU.flatMap((g) => g.itens))
+
+const Icone = {
+  inicio: 'M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5',
+  vendas: 'M4 5h16v14H4zM4 9h16M8 14h3',
+  producao: 'M3 20V9l5 3V9l5 3V5h4l1 3h3v12zM7 16h2m4 0h2',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+}
+function Svg({ d }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
+
+/** Barra fixa embaixo (só no celular): os atalhos do dia a dia ao alcance do polegar. */
+function BarraInferior({ abrirMenu, alertas }) {
+  const navegar = useNavigate()
+  const item = 'flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium'
+  const cor = ({ isActive }) => `${item} ${isActive ? 'text-indigo-600' : 'text-slate-500'}`
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Atalhos">
+      <div className="mx-auto flex max-w-lg items-stretch">
+        <NavLink to="/" end className={cor}>
+          <Svg d={Icone.inicio} />
+          Início
+        </NavLink>
+        <NavLink to="/vendas" end className={cor}>
+          <Svg d={Icone.vendas} />
+          Vendas
+        </NavLink>
+        <div className="flex flex-1 items-center justify-center">
+          <button
+            type="button"
+            onClick={() => navegar('/vendas', { state: { novaVenda: Date.now() } })}
+            className="-mt-5 flex h-14 w-14 flex-col items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 active:bg-indigo-700"
+            aria-label="Nova venda"
+          >
+            <span className="text-2xl leading-none">+</span>
+            <span className="text-[10px] font-semibold leading-none">Venda</span>
+          </button>
+        </div>
+        <NavLink to="/producao" className={cor}>
+          <Svg d={Icone.producao} />
+          Produção
+        </NavLink>
+        <button type="button" onClick={abrirMenu} className={`${item} relative text-slate-500`}>
+          <Svg d={Icone.menu} />
+          Menu
+          {alertas > 0 && <span className="absolute right-[calc(50%-16px)] top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />}
+        </button>
+      </div>
+    </nav>
+  )
+}
 
 function Carregando({ texto = 'Carregando…' }) {
   return (
@@ -136,7 +191,7 @@ function Layout() {
           </div>
         </header>
 
-        <div className="mx-auto max-w-7xl px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-4 sm:p-8">
+        <div className="mx-auto max-w-7xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 sm:px-8 sm:pt-8 lg:pb-8">
           {carregando && !state.produtos.length && !state.materias_primas.length ? (
             <Carregando texto="Carregando dados…" />
           ) : (
@@ -168,11 +223,13 @@ function Layout() {
         </div>
       </main>
 
+      <BarraInferior abrirMenu={() => setMenuAberto(true)} alertas={qtdAlertas} />
+
       {aviso && (
         <div
           role="status"
           aria-live="polite"
-          className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[60] rounded-xl px-4 py-3 text-sm shadow-lg sm:inset-x-auto sm:bottom-4 sm:right-4 sm:max-w-md ${aviso.tipo === 'erro' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}`}
+          className={`fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[60] lg:bottom-4 rounded-xl px-4 py-3 text-sm shadow-lg sm:inset-x-auto sm:right-4 sm:max-w-md ${aviso.tipo === 'erro' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}`}
           onClick={() => setAviso(null)}
         >
           {aviso.texto}

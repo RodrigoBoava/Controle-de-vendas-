@@ -26,7 +26,7 @@ export default function CalculadoraCustos() {
   return (
     <Pagina titulo="Calculadora de custos de produção" descricao="Quanto custa produzir um lote com os preços vigentes de hoje e quanto dá para produzir com o estoque atual. Não grava nada.">
       <Card>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Campo rotulo="Produto" className="sm:col-span-2">
             <Selecao opcoes={ativos(state.produtos).map((p) => ({ value: p.id, label: p.nome }))} value={produtoId} onChange={(e) => setProdutoId(e.target.value)} />
           </Campo>

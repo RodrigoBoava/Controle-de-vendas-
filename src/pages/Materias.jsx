@@ -87,7 +87,7 @@ export default function Materias() {
                       key={t.value || 'todos'}
                       type="button"
                       onClick={() => setFiltroTipo(t.value)}
-                      className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium ${ativo ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}
+                      className={`min-h-11 shrink-0 rounded-full border px-3.5 py-1.5 sm:min-h-0 text-sm font-medium ${ativo ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}
                     >
                       {t.curto} <span className={ativo ? 'text-indigo-200' : 'text-slate-400'}>{n}</span>
                     </button>
@@ -166,7 +166,7 @@ export default function Materias() {
 
       <Modal titulo={form?.id ? 'Editar matéria-prima' : 'Nova matéria-prima'} aberto={!!form} aoFechar={() => setForm(null)}>
         {form && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Campo rotulo="Nome *" className="sm:col-span-2">
               <Entrada value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Papel Paraná 110" autoFocus />
             </Campo>

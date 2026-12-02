@@ -54,7 +54,7 @@ export default function Perdas() {
       descricao="Desperdício previsto (definido na ficha técnica), perdas extras na produção, pacotes refugados e perdas avulsas de estoque — todos com custo."
       acoes={<Botao onClick={() => setForm({ alvo: '', quantidade: '', motivo: '', data: hojeISO() })}>+ Registrar perda avulsa</Botao>}
     >
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Indicador rotulo="Desperdício previsto nas produções" valor={moeda(desperdicioPrevisto, 2)} detalhe="Já incluso no custo dos produtos" />
         <Indicador rotulo="Perdas registradas" valor={moeda(custoPerdas, 2)} detalhe="Extras de produção + avulsas" cor="text-red-600" />
         <Indicador rotulo="Pacotes refugados" valor={moeda(custoRefugo, 2)} detalhe="Pelo custo previsto do pacote" cor="text-red-600" />
@@ -119,7 +119,7 @@ export default function Perdas() {
             <Campo rotulo="Item">
               <Selecao opcoes={[...ativos(state.materias_primas).map((m) => ({ value: m.id, label: `Matéria: ${m.nome}` })), ...ativos(state.produtos).map((p) => ({ value: p.id, label: `Produto acabado: ${p.nome} (pacotes)` }))]} value={form.alvo} onChange={(e) => setForm({ ...form, alvo: e.target.value })} />
             </Campo>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Campo rotulo={`Quantidade (${materias[form.alvo] ? unidadeFmt(materias[form.alvo].unidadeBase) : 'pacotes'})`}>
                 <Numero value={form.quantidade} onChange={(v) => setForm({ ...form, quantidade: v })} />
               </Campo>

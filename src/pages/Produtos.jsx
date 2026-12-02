@@ -159,9 +159,9 @@ export default function Produtos() {
 
       <Modal titulo={form?.id ? 'Editar produto' : 'Novo produto'} aberto={!!form} aoFechar={() => setForm(null)} largo>
         {form && (
-          <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
             {/* ------------------------------------------------ formulário */}
-            <div className="grid content-start gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 content-start gap-4 sm:grid-cols-3">
               <Campo rotulo="Nome *" className="sm:col-span-2">
                 <Entrada value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Caixa Oitavada Nº30" autoFocus />
               </Campo>

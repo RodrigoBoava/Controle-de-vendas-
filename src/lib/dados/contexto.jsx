@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import { bancoLocal, bancoSupabase } from './bancos.js'
-import { carregarEstado, VAZIO } from './derivados.js'
+import { VAZIO } from './derivados.js'
 
 const URL_SB = import.meta.env.VITE_SUPABASE_URL
 const CHAVE_SB = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -26,28 +26,65 @@ export function DadosProvider({ children }) {
     return () => data.subscription.unsubscribe()
   }, [])
 
-  const recarregar = useCallback(async () => {
-    setCarregando(true)
+  // A auditoria (histórico de cliques) cresce sem parar e só é usada na tela de
+  // Rastreabilidade: é carregada só quando essa tela pede.
+  const [comAuditoria, setComAuditoria] = useState(false)
+
+  /**
+   * Recarrega os dados. Sem argumento: tudo (menos a auditoria, se ninguém pediu).
+   * Com uma lista: só essas tabelas — depois de salvar algo, só o que mudou.
+   */
+  const recarregar = useCallback(
+    async (tabelas) => {
+      const lista = (tabelas || Object.keys(VAZIO)).filter((t) => t !== 'auditoria' || comAuditoria)
+      if (!lista.length) return
+      if (!tabelas) setCarregando(true)
+      try {
+        const entradas = await Promise.all(lista.map(async (t) => [t, await db.listar(t)]))
+        setState((atual) => ({ ...atual, ...Object.fromEntries(entradas) }))
+      } catch (e) {
+        setAviso({ tipo: 'erro', texto: `Erro ao carregar dados: ${e.message}` })
+      } finally {
+        if (!tabelas) setCarregando(false)
+      }
+    },
+    [db, comAuditoria],
+  )
+
+  const carregarAuditoria = useCallback(async () => {
+    setComAuditoria(true)
     try {
-      setState(await carregarEstado(db))
+      const auditoria = await db.listar('auditoria')
+      setState((atual) => ({ ...atual, auditoria }))
     } catch (e) {
-      setAviso({ tipo: 'erro', texto: `Erro ao carregar dados: ${e.message}` })
-    } finally {
-      setCarregando(false)
+      setAviso({ tipo: 'erro', texto: `Erro ao carregar o histórico: ${e.message}` })
     }
   }, [db])
 
+  // Carga inicial (e ao entrar/sair). Não depende de `recarregar` para não repetir a carga.
+  const logado = !!sessao
   useEffect(() => {
-    if (supabase && !sessao) return
+    if (supabase && !logado) return
     recarregar()
-  }, [recarregar, sessao])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logado])
 
   /** Executa uma operação, mostra o erro (se houver) e recarrega os dados. */
   const executar = useCallback(
     async (fn, sucesso) => {
       try {
-        const r = await fn(db, state)
-        await recarregar()
+        // Anota quais tabelas a operação gravou, para recarregar só elas.
+        const tocadas = new Set()
+        const dbAnotado = {
+          ...db,
+          inserir: (t, ...a) => (tocadas.add(t), db.inserir(t, ...a)),
+          inserirLote: (lote) => (lote.forEach((b) => tocadas.add(b.tabela)), db.inserirLote(lote)),
+          alterar: (t, ...a) => (tocadas.add(t), db.alterar(t, ...a)),
+          excluir: (t, ...a) => (tocadas.add(t), db.excluir(t, ...a)),
+          limparTudo: db.limparTudo && ((...a) => (Object.keys(VAZIO).forEach((t) => tocadas.add(t)), db.limparTudo(...a))),
+        }
+        const r = await fn(dbAnotado, state)
+        await recarregar(tocadas.size ? [...tocadas] : undefined)
         if (sucesso) setAviso({ tipo: 'ok', texto: sucesso })
         return r
       } catch (e) {
@@ -64,7 +101,7 @@ export function DadosProvider({ children }) {
     return () => clearTimeout(t)
   }, [aviso])
 
-  const valor = { db, state, carregando, executar, recarregar, aviso, setAviso, sessao, modo: db.tipo }
+  const valor = { db, state, carregando, executar, recarregar, carregarAuditoria, aviso, setAviso, sessao, modo: db.tipo }
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }
 

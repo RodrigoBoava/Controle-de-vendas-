@@ -46,11 +46,11 @@ export default function Estoque() {
         </Botao>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Indicador rotulo="Matéria-prima em estoque (custo vigente)" valor={moeda(valorMaterias, 2)} />
         <Indicador rotulo="Produtos acabados (custo atual)" valor={moeda(valorProdutos, 2)} />
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card titulo="Matérias-primas">
           <Tabela
             linhas={state.materias_primas}

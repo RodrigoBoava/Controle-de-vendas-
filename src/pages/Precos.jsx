@@ -70,7 +70,7 @@ function DetalhePreco({ produto, aoFechar }) {
 
   return (
     <Modal titulo={`Preço — ${p.nome}`} aberto aoFechar={aoFechar} largo>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="space-y-4">
           {a ? (
             <div className="text-sm">
@@ -105,7 +105,7 @@ function DetalhePreco({ produto, aoFechar }) {
         <div className="space-y-4">
           <div className="space-y-3 rounded-lg border border-slate-200 p-4">
             <p className="text-sm font-semibold">Definir novo preço</p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Campo rotulo="Preço por pacote (R$)">
                 <Numero value={novo.preco} onChange={(v) => setNovo({ ...novo, preco: v })} />
               </Campo>

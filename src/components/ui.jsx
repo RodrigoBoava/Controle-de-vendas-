@@ -314,7 +314,7 @@ const ACAO_CORES = {
 }
 
 export function BotaoAcao({ cor = 'normal', ...props }) {
-  return <button type="button" className={`rounded-md px-2.5 py-2 text-sm font-medium no-underline sm:px-2 sm:py-1 sm:text-xs ${ACAO_CORES[cor]}`} {...props} />
+  return <button type="button" className={`min-h-11 rounded-md px-3 py-2 text-sm font-medium no-underline sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs ${ACAO_CORES[cor]}`} {...props} />
 }
 
 export function Alternar({ rotulo, marcado, aoMudar }) {

@@ -53,14 +53,14 @@ export default function Painel() {
 
       {(vendas.length > 0 || state.clientes.length > 0) && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-          <Indicador rotulo="Vendas no mês" valor={moeda(vendasMes.reduce((s, v) => s + v.valorTotal, 0), 2)} detalhe={`${vendasMes.length} vendas`} />
+          <Indicador rotulo="Vendas no mês" valor={moeda(vendasMes.reduce((s, v) => s + v.valorTotal, 0), 2)} detalhe={`${vendasMes.length} ${vendasMes.length === 1 ? 'venda' : 'vendas'}`} />
           <Indicador rotulo="Lucro bruto no mês" valor={moeda(lucroMes, 2)} cor={lucroMes < 0 ? 'text-red-600' : 'text-emerald-700'} detalhe="vendas − custo dos produtos" />
           <Indicador rotulo="A receber" valor={moeda(aReceber, 2)} cor={vencido > 0 ? 'text-red-600' : aReceber > 0 ? 'text-indigo-700' : 'text-slate-900'} detalhe={vencido > 0 ? `${moeda(vencido, 2)} vencido` : 'nada vencido'} />
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Indicador rotulo="Compras no mês" valor={moeda(comprasMes.reduce((s, c) => s + c.valorTotal, 0), 2)} detalhe={`${comprasMes.length} notas`} />
+        <Indicador rotulo="Compras no mês" valor={moeda(comprasMes.reduce((s, c) => s + c.valorTotal, 0), 2)} detalhe={`${comprasMes.length} ${comprasMes.length === 1 ? 'nota' : 'notas'}`} />
         <Indicador rotulo="Produção no mês" valor={`${numero(prodMes.reduce((s, p) => s + p.pacotesBons, 0))} pct`} detalhe={`custo ${moeda(prodMes.reduce((s, p) => s + p.custoTotal, 0), 2)}`} />
         <Indicador rotulo="Perdas no mês" valor={moeda(perdasMes.reduce((s, x) => s + (x.custoTotal || 0), 0), 2)} cor="text-red-600" />
         <Indicador rotulo="Alertas de margem" valor={lista.length} cor={lista.length ? 'text-red-600' : 'text-emerald-600'} detalhe={lista.length ? 'revisar preços' : 'tudo dentro da meta'} />

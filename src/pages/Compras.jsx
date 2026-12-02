@@ -197,7 +197,7 @@ function NovaCompra({ inicial, aoFechar, executar, state }) {
             <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-xs text-white">1</span>
             De quem você comprou
           </p>
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
             <Campo rotulo="Fornecedor *" className="sm:col-span-2">
               {novoForn === null ? (
                 <div className="flex gap-2">
@@ -258,7 +258,7 @@ function NovaCompra({ inicial, aoFechar, executar, state }) {
                   )}
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-12">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
                   {/* o quê */}
                   <Campo rotulo="O que você comprou *" className="sm:col-span-12">
                     <Selecao
@@ -321,7 +321,7 @@ function NovaCompra({ inicial, aoFechar, executar, state }) {
                       {/* frete e IPI do item */}
                       <details className="sm:col-span-12" open={!!(Number(it.freteValor) || Number(it.ipiValor))}>
                         <summary className="cursor-pointer text-xs font-medium text-indigo-600">Frete ou IPI só deste item (opcional)</summary>
-                        <div className="mt-2 grid gap-3 sm:grid-cols-4">
+                        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-4">
                           <Campo rotulo="Frete do item">
                             <Numero value={it.freteValor} onChange={(v) => setItem(i, { freteValor: v })} placeholder="0" />
                           </Campo>
@@ -376,7 +376,7 @@ function NovaCompra({ inicial, aoFechar, executar, state }) {
           Frete e despesas da nota inteira (opcional)
         </p>
 
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <Campo rotulo="Frete geral da nota (R$)" ajuda="Rateado entre os itens">
             <Numero value={c.frete} onChange={(v) => setC({ ...c, frete: v })} />
           </Campo>
@@ -457,7 +457,7 @@ function DetalheCompra({ compra, aoFechar, executar, state }) {
   return (
     <Modal titulo={`Compra · NF ${compra.numeroNf || 's/n'}`} aberto aoFechar={aoFechar} largo>
       <div className="space-y-4">
-        <div className="grid gap-2 text-sm sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-4">
           <p>
             <span className="text-slate-500">Data:</span> {dataFmt(compra.data)}
           </p>

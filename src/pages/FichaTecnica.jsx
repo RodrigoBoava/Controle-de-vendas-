@@ -127,7 +127,7 @@ export default function FichaTecnica() {
             {editando.itens.map((l, i) => {
               const m = materias[l.materiaId]
               return (
-                <div key={i} className="grid items-end gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-12">
+                <div key={i} className="grid grid-cols-1 items-end gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-12">
                   <p className="text-xs font-semibold uppercase text-slate-500 sm:col-span-12">
                     {l.tipo === 'custo' ? 'Custo adicional' : `Matéria-prima ${editando.itens.slice(0, i + 1).filter((x) => x.tipo !== 'custo').length}`}
                     {m && <span className="ml-2 font-normal normal-case text-slate-400">{tipoInfo(m.tipo).curto}</span>}
@@ -233,7 +233,7 @@ export default function FichaTecnica() {
       )}
 
       {!editando && produtoId && (
-        <div className="grid gap-6 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
           <Card titulo={exibida ? `Versão ${exibida.versao} · ${numero(exibida.unidadesPorPacote)} unidades/pacote` : 'Sem ficha técnica'} className="lg:col-span-3">
             {exibida ? (
               <>

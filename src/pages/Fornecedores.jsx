@@ -45,7 +45,7 @@ export default function Fornecedores() {
 
       <Modal titulo={form?.id ? 'Editar fornecedor' : 'Novo fornecedor'} aberto={!!form} aoFechar={() => setForm(null)}>
         {form && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Campo rotulo="Nome *" className="sm:col-span-2">
               <Entrada value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} autoFocus />
             </Campo>

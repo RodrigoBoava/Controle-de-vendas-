@@ -37,7 +37,7 @@ export default function HistoricoCustos() {
         <Vazio>Nenhuma compra desta matéria-prima.</Vazio>
       ) : (
         <>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card titulo={`Compra de ${dataFmt(sel.data)} × compra anterior`}>
               {sel.anterior ? (
                 <div className="text-sm">

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { dataHoraFmt, hojeISO } from '../lib/formato.js'
 import { Botao, Card, Etiqueta, Pagina, Selecao, Tabela } from '../components/ui.jsx'
@@ -14,8 +14,11 @@ const ENTIDADES = {
   producoes: 'Produção',
   perdas: 'Perda',
   movimentos_estoque: 'Estoque',
+  clientes: 'Cliente',
+  vendas: 'Venda',
+  recebimentos: 'Recebimento',
 }
-const ACOES = { criar: ['Criou', 'verde'], alterar: ['Alterou', 'amarelo'], registrar: ['Registrou', 'azul'], estornar: ['Excluiu/corrigiu', 'vermelho'], nova_versao: ['Nova versão', 'azul'], definir_preco: ['Definiu preço', 'azul'], ajuste_estoque: ['Ajuste', 'amarelo'], excluir: ['Excluiu', 'vermelho'], arquivar: ['Arquivou', 'cinza'], reativar: ['Reativou', 'verde'] }
+const ACOES = { criar: ['Criou', 'verde'], alterar: ['Alterou', 'amarelo'], registrar: ['Registrou', 'azul'], estornar: ['Excluiu/corrigiu', 'vermelho'], nova_versao: ['Nova versão', 'azul'], definir_preco: ['Definiu preço', 'azul'], ajuste_estoque: ['Ajuste', 'amarelo'], excluir: ['Excluiu', 'vermelho'], corrigir: ['Corrigiu', 'amarelo'], receber: ['Recebeu', 'verde'], arquivar: ['Arquivou', 'cinza'], reativar: ['Reativou', 'verde'] }
 
 function resumo(d) {
   if (!d) return ''
@@ -29,7 +32,10 @@ function resumo(d) {
 }
 
 export default function Auditoria() {
-  const { state, db, recarregar } = useDados()
+  const { state, db, recarregar, carregarAuditoria } = useDados()
+  useEffect(() => {
+    carregarAuditoria()
+  }, [carregarAuditoria])
   const [filtro, setFiltro] = useState('')
   const [apagar, setApagar] = useState(false)
   const linhas = [...state.auditoria].filter((a) => !filtro || a.entidade === filtro).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))

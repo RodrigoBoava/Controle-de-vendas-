@@ -95,7 +95,7 @@ function NovaProducao({ form, setForm, state, executar }) {
   return (
     <Modal titulo={form.corrigindo ? 'Editar produção' : 'Registrar produção'} aberto aoFechar={() => setForm(null)} largo>
       <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <Campo rotulo="Produto *" className="sm:col-span-2">
             <Selecao opcoes={ativos(state.produtos).map((p) => ({ value: p.id, label: p.nome }))} value={form.produtoId} onChange={(e) => setForm({ ...form, produtoId: e.target.value })} />
           </Campo>
@@ -117,7 +117,7 @@ function NovaProducao({ form, setForm, state, executar }) {
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase text-slate-500">Perdas além do previsto na ficha (opcional)</p>
           {form.perdasExtras.map((x, i) => (
-            <div key={i} className="grid items-end gap-2 sm:grid-cols-12">
+            <div key={i} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-12">
               <Campo rotulo="Matéria-prima" className="sm:col-span-4">
                 <Selecao opcoes={ativos(state.materias_primas).map((m) => ({ value: m.id, label: m.nome }))} value={x.materiaId} onChange={(e) => setForm({ ...form, perdasExtras: form.perdasExtras.map((y, j) => (j === i ? { ...y, materiaId: e.target.value } : y)) })} />
               </Campo>

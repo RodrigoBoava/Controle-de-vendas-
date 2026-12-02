@@ -54,7 +54,7 @@ export default function CalculadoraFolhas() {
   return (
     <Pagina titulo="Calculadora de folhas de papel" descricao="Peso e custo final da folha (com frete e IPI), conversão kg ↔ folhas, peças por folha e folhas para um lote de pacotes. Não grava nada.">
       <Card titulo="1. Papel">
-        <div className="grid gap-4 sm:grid-cols-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
           <Campo rotulo="Papel cadastrado" className="sm:col-span-2">
             <Selecao vazio="Digitar medidas" opcoes={papeis.map((m) => ({ value: m.id, label: m.nome }))} value={p.materiaId} onChange={(e) => escolher(e.target.value)} />
           </Campo>
@@ -82,7 +82,7 @@ export default function CalculadoraFolhas() {
           )}
         </div>
         {valido && (
-          <div className="mt-4 grid gap-x-8 text-sm sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-x-8 text-sm sm:grid-cols-2">
             <div>
               <Linha rotulo="Área da folha" valor={`${numero(areaFolhaM2(papel), 4)} m²`} />
               <Linha rotulo="Peso de uma folha" valor={`${numero(pesoFolhaKg(papel), 4)} kg`} sub={p.modoPeso === 'fpt' ? '1.000 kg ÷ folhas por tonelada' : 'área × gramatura ÷ 1000'} />
@@ -98,7 +98,7 @@ export default function CalculadoraFolhas() {
 
       <Card titulo="2. Custo final do papel (preço + frete + IPI)">
         {p.materiaId && custos[p.materiaId] && <p className="mb-3 text-xs text-slate-500">Preenchido com o custo da última compra deste papel, que já inclui frete e IPI.</p>}
-        <div className="grid gap-4 sm:grid-cols-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
           <Campo rotulo="Preço do papel (R$)">
             <Numero value={p.preco} onChange={(v) => setP({ ...p, preco: v })} />
           </Campo>
@@ -119,7 +119,7 @@ export default function CalculadoraFolhas() {
           </Campo>
         </div>
         {custoKg > 0 && (
-          <div className="mt-4 grid gap-x-8 text-sm sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-x-8 text-sm sm:grid-cols-2">
             <div>
               <Linha rotulo="Papel" valor={`${moeda(precoKg, 4)}/kg`} />
               <Linha rotulo="+ Frete" valor={`${moeda(freteKg, 4)}/kg`} />
@@ -134,9 +134,9 @@ export default function CalculadoraFolhas() {
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card titulo="3. Conversão kg ↔ folhas">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Campo rotulo="Quilos">
               <Numero value={conv.kg} onChange={(v) => setConv({ ...conv, kg: v })} />
             </Campo>
@@ -154,7 +154,7 @@ export default function CalculadoraFolhas() {
         </Card>
 
         <Card titulo="4. Peças por folha (corte)">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Campo rotulo="Peça: largura (cm)">
               <Numero value={corte.pecaL} onChange={(v) => setCorte({ ...corte, pecaL: v })} />
             </Campo>
@@ -176,7 +176,7 @@ export default function CalculadoraFolhas() {
       </div>
 
       <Card titulo="5. Folhas para um lote de pacotes">
-        <div className="grid gap-4 sm:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-5">
           <Campo rotulo="Pacotes">
             <Numero value={plano.pacotes} onChange={(v) => setPlano({ ...plano, pacotes: v })} />
           </Campo>
@@ -194,7 +194,7 @@ export default function CalculadoraFolhas() {
           </Campo>
         </div>
         {fp && (
-          <div className="mt-4 grid gap-x-8 text-sm sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-x-8 text-sm sm:grid-cols-2">
             <div>
               <Linha rotulo="Folhas por pacote (líquido)" valor={numero(fp.liquidas / Number(plano.pacotes || 1), 4)} />
               <Linha rotulo="Folhas líquidas no lote" valor={numero(fp.liquidas, 2)} />
