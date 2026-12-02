@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
 import { useDados } from '../lib/dados/contexto.jsx'
-import { alertas as calcAlertas, comprasSuspeitas, estornados, saldoMaterias, vendasAtivas } from '../lib/dados/derivados.js'
+import { alertas as calcAlertas, comprasSuspeitas, estornados, porId, saldoMaterias, vendasAtivas } from '../lib/dados/derivados.js'
 import { carregarExemplo } from '../lib/dados/exemplo.js'
 import { dataFmt, hojeISO, moeda, numero, unidadeFmt } from '../lib/formato.js'
 import { Botao, Card, Indicador, Pagina } from '../components/ui.jsx'
 import { CartaoAlerta } from './Alertas.jsx'
+import { linkMensagem, mensagemCobranca } from '../lib/cobranca.js'
+import { dadosEmpresa } from '../lib/dados/servicos.js'
 
 const mesAtual = () => hojeISO().slice(0, 7)
 
@@ -21,7 +23,12 @@ export default function Painel() {
   const vendasMes = vendas.filter((v) => v.data.startsWith(mes))
   const lucroMes = vendasMes.reduce((s, v) => s + v.valorProdutos - v.desconto - v.custoTotal, 0)
   const aReceber = vendas.reduce((s, v) => s + v.saldo, 0)
-  const vencido = vendas.filter((v) => v.status === 'vencido').reduce((s, v) => s + v.saldo, 0)
+  const vencidas = vendas.filter((v) => v.status === 'vencido').sort((a, b) => a.vencimento.localeCompare(b.vencimento))
+  const vencido = vencidas.reduce((s, v) => s + v.saldo, 0)
+  const clientes = porId(state.clientes)
+  const emp = dadosEmpresa(state)
+  const hoje = hojeISO()
+  const diasAtraso = (d) => Math.round((Date.parse(hoje) - Date.parse(d)) / 86400000)
 
   const comprasMes = state.compras.filter((c) => c.data.startsWith(mes) && !est.has(`compras:${c.id}`))
   const prodMes = state.producoes.filter((p) => p.data.startsWith(mes) && !est.has(`producoes:${p.id}`))
@@ -75,6 +82,40 @@ export default function Painel() {
               </li>
             ))}
           </ol>
+        </Card>
+      )}
+
+      {vencidas.length > 0 && (
+        <Card titulo={`Cobrar hoje · ${moeda(vencido, 2)} vencido`}>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {vencidas.slice(0, 6).map((v) => {
+              const cli = clientes[v.clienteId]
+              const dias = diasAtraso(v.vencimento)
+              return (
+                <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                  <span className="min-w-0">
+                    <strong className="text-slate-900">{cli?.nome || '—'}</strong>
+                    <span className="block text-xs text-red-600">
+                      {moeda(v.saldo, 2)} · venceu {dataFmt(v.vencimento)} ({dias} {dias === 1 ? 'dia' : 'dias'})
+                    </span>
+                  </span>
+                  <a
+                    href={linkMensagem(cli?.telefone, mensagemCobranca({ emp, venda: v, cliente: cli, saldo: v.saldo, hoje }))}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-11 items-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700 sm:min-h-9"
+                  >
+                    Cobrar no WhatsApp
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+          {vencidas.length > 6 && (
+            <Link to="/vendas" className="mt-2 inline-block text-sm text-indigo-600 underline">
+              Ver todas as {vencidas.length} vencidas
+            </Link>
+          )}
         </Card>
       )}
 

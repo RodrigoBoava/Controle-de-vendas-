@@ -5,8 +5,8 @@ import { useDados } from '../lib/dados/contexto.jsx'
 import { dadosEmpresa } from '../lib/dados/servicos.js'
 import { financeiroVendas, porId, situacao } from '../lib/dados/derivados.js'
 import { numeroPedido, rotuloForma, STATUS } from '../lib/calc/vendas.js'
-import { codigoPix, normalizarChave } from '../lib/pix.js'
-import { dataFmt, formatarDocumento, linkWhatsapp, moeda, numero, tipoDocumento } from '../lib/formato.js'
+import { dataFmt, formatarDocumento, moeda, numero, tipoDocumento } from '../lib/formato.js'
+import { linkMensagem, mensagemPedido, pixDaVenda } from '../lib/cobranca.js'
 import { Botao } from '../components/ui.jsx'
 
 function Linha({ rotulo, valor, forte, cor = '' }) {
@@ -30,20 +30,7 @@ export default function Documento() {
   const saldo = fin ? Number(fin.saldo.toFixed(2)) : 0
   const num = venda ? numeroPedido(venda) : ''
 
-  let pix = null
-  if (venda && emp.pixChave && saldo > 0) {
-    try {
-      pix = codigoPix({
-        chave: normalizarChave(emp.pixChave, emp.pixTipo),
-        nome: emp.pixNome || emp.titular,
-        cidade: emp.pixCidade || emp.cidade,
-        valor: saldo,
-        txid: `PED${num}`,
-      })
-    } catch {
-      pix = null
-    }
-  }
+  const pix = venda ? pixDaVenda(emp, venda, saldo) : null
 
   useEffect(() => {
     if (!pix) return
@@ -89,18 +76,8 @@ export default function Documento() {
     }
   }
 
-  const textoWhats = [
-    `Olá${cliente.nome ? `, ${cliente.nome}` : ''}! Segue o pedido nº ${num} da ${emp.nome}:`,
-    ...itens.map((i) => `• ${numero(i.quantidade, 2)} ${i.unidade === 'un' ? 'un' : 'pct'} ${produtos[i.produtoId]?.nome || ''} — ${moeda(i.valorTotal, 2)}`),
-    `Total: ${moeda(venda.valorTotal, 2)}`,
-    saldo > 0 && saldo < venda.valorTotal - 0.005 ? `Falta pagar: ${moeda(saldo, 2)}` : '',
-    pix ? `\nPix copia e cola (${moeda(saldo, 2)}):\n${pix}` : '',
-    emp.mensagem ? `\n${emp.mensagem}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n')
-  const wa = linkWhatsapp(cliente.telefone)
-  const linkEnvio = `${wa || 'https://wa.me/'}?text=${encodeURIComponent(textoWhats)}`
+  const textoWhats = mensagemPedido({ emp, venda, cliente, itens, produtos, saldo })
+  const linkEnvio = linkMensagem(cliente.telefone, textoWhats)
 
   return (
     <div className="min-h-dvh bg-slate-100 pb-[calc(2rem+env(safe-area-inset-bottom))] print:bg-white print:p-0">

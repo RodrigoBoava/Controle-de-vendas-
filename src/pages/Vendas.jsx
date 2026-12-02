@@ -4,6 +4,8 @@ import { useDados } from '../lib/dados/contexto.jsx'
 import { cancelarRecebimento, cancelarVenda, corrigirVenda, precoPadraoPacote, registrarRecebimento, registrarVenda, salvarCliente } from '../lib/dados/servicos.js'
 import { ativos, custosVigentes, fichaAtual, financeiroVendas, porId, resultadoProduto, saldoProdutos, situacao, vendasAtivas } from '../lib/dados/derivados.js'
 import { FORMAS_PAGAMENTO, rotuloForma, STATUS } from '../lib/calc/vendas.js'
+import { linkMensagem, mensagemCobranca } from '../lib/cobranca.js'
+import { dadosEmpresa } from '../lib/dados/servicos.js'
 import { dataFmt, hojeISO, linkWhatsapp, moeda, numero, pctFmt } from '../lib/formato.js'
 import Confirmar from '../components/Confirmar.jsx'
 import { Acoes, Alternar, Botao, BotaoAcao, Campo, Card, Entrada, Etiqueta, Indicador, Modal, Numero, Pagina, Selecao, Tabela, Vazio } from '../components/ui.jsx'
@@ -51,6 +53,8 @@ export default function Vendas() {
   const lista = vendasAtivas(state, fin)
   const clientes = porId(state.clientes)
   const produtos = porId(state.produtos)
+  const emp = dadosEmpresa(state)
+  const linkCobranca = (v) => linkMensagem(clientes[v.clienteId]?.telefone, mensagemCobranca({ emp, venda: v, cliente: clientes[v.clienteId], saldo: v.saldo, hoje }))
 
   const mes = hoje.slice(0, 7)
   const vendidoMes = lista.filter((v) => v.data.startsWith(mes)).reduce((s, v) => s + v.valorTotal, 0)
@@ -148,6 +152,11 @@ export default function Vendas() {
                     <Link to={`/documento/${v.id}`} className="inline-flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium text-indigo-600 hover:bg-indigo-50 sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs">
                       Pedido / PDF
                     </Link>
+                    {v.saldo > 0.005 && (
+                      <a href={linkCobranca(v)} target="_blank" rel="noreferrer" className={`inline-flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs ${v.status === 'vencido' ? 'text-red-700 hover:bg-red-50' : 'text-emerald-700 hover:bg-emerald-50'}`} title="Abrir o WhatsApp do cliente com a cobrança e o Pix">
+                        Cobrar
+                      </a>
+                    )}
                     {v.saldo > 0.005 && <BotaoAcao onClick={() => setReceber({ vendaId: v.id, data: hoje, valor: Number(v.saldo.toFixed(2)), forma: v.formaPagamento, observacao: '' })}>Receber</BotaoAcao>}
                     <BotaoAcao cor="neutro" onClick={() => editar(v)}>
                       Editar

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDados } from '../lib/dados/contexto.jsx'
 import { porId, recebimentosAtivos, vendasAtivas } from '../lib/dados/derivados.js'
-import { periodo, relatorioVendas, rotuloForma } from '../lib/calc/vendas.js'
+import { numeroPedido, periodo, relatorioVendas, rotuloForma, STATUS, valoresItem } from '../lib/calc/vendas.js'
+import { baixarArquivo, gerarCsv } from '../lib/planilha.js'
 import { hojeISO, moeda, numero, pctFmt } from '../lib/formato.js'
-import { Card, Entrada, Indicador, Pagina, Selecao, Tabela, Vazio } from '../components/ui.jsx'
+import { Botao, Card, Entrada, Indicador, Pagina, Selecao, Tabela, Vazio } from '../components/ui.jsx'
 
 const TIPOS = [
   { value: 'semana', rotulo: 'Semana' },
@@ -27,6 +28,48 @@ export default function RelatorioVendas() {
   const anos = [...new Set([hoje.slice(0, 4), ...vendas.map((v) => v.data.slice(0, 4))])].sort().reverse()
   const maiorFatia = Math.max(1, ...rel.fatias.map((f) => f.receita))
   const temUnidades = rel.produtos.some((p) => p.temUnidades)
+
+  const sufixo = `${tipo}-${ref}`
+  function exportarItens() {
+    const prods = porId(state.produtos)
+    const clis = porId(state.clientes)
+    const linhas = vendas
+      .filter((v) => v.data >= per.inicio && v.data <= per.fim)
+      .sort((a, b) => a.data.localeCompare(b.data))
+      .flatMap((v) => v.itens.map((i) => ({ v, i, x: valoresItem(i, v) })))
+    const csv = gerarCsv(linhas, [
+      { titulo: 'Data', valor: ({ v }) => v.data.split('-').reverse().join('/') },
+      { titulo: 'Pedido', valor: ({ v }) => numeroPedido(v) },
+      { titulo: 'Cliente', valor: ({ v }) => clis[v.clienteId]?.nome || '' },
+      { titulo: 'Produto', valor: ({ i }) => prods[i.produtoId]?.nome || '' },
+      { titulo: 'Quantidade', valor: ({ i }) => i.quantidade },
+      { titulo: 'Unidade', valor: ({ i }) => (i.unidade === 'un' ? 'un' : 'pacote') },
+      { titulo: 'Pacotes', valor: ({ i }) => i.quantidadePacotes },
+      { titulo: 'Preço unitário', valor: ({ i }) => i.precoUnitario },
+      { titulo: 'Faturamento (c/ desconto)', valor: ({ x }) => x.receita },
+      { titulo: 'Custo', valor: ({ x }) => x.custo },
+      { titulo: 'Lucro bruto', valor: ({ x }) => x.lucroBruto },
+      { titulo: 'Forma de pagamento', valor: ({ v }) => rotuloForma(v.formaPagamento) },
+      { titulo: 'Situação', valor: ({ v }) => STATUS[v.status]?.rotulo || '' },
+      { titulo: 'Total da venda', valor: ({ v }) => v.valorTotal },
+      { titulo: 'Em aberto (venda)', valor: ({ v }) => v.saldo },
+    ])
+    baixarArquivo(`vendas-${sufixo}.csv`, csv)
+  }
+  function exportarProdutos() {
+    const csv = gerarCsv(rel.produtos, [
+      { titulo: 'Produto', valor: (p) => p.nome },
+      { titulo: 'Pacotes', valor: (p) => p.pacotes },
+      { titulo: 'Unidades', valor: (p) => (p.temUnidades ? p.unidades : '') },
+      { titulo: 'Faturamento', valor: (p) => p.receita },
+      { titulo: 'Preço médio por pacote', valor: (p) => p.precoMedioPacote },
+      { titulo: 'Custo', valor: (p) => p.custo },
+      { titulo: 'Lucro bruto', valor: (p) => p.lucroBruto },
+      { titulo: 'Margem %', valor: (p) => p.margemPct },
+      { titulo: '% do total', valor: (p) => p.participacaoPct },
+    ])
+    baixarArquivo(`resumo-produtos-${sufixo}.csv`, csv)
+  }
 
   function trocarTipo(novo) {
     setTipo(novo)
@@ -61,7 +104,19 @@ export default function RelatorioVendas() {
             </button>
           </div>
         </div>
-        <p className="mt-3 text-lg font-semibold text-slate-900">{per.rotulo}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-lg font-semibold text-slate-900">{per.rotulo}</p>
+          {t.vendas > 0 && (
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
+              <Botao variante="secundario" onClick={exportarItens}>
+                Excel: vendas
+              </Botao>
+              <Botao variante="secundario" onClick={exportarProdutos}>
+                Excel: por produto
+              </Botao>
+            </div>
+          )}
+        </div>
       </Card>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
