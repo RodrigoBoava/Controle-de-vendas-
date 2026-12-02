@@ -6,7 +6,7 @@ import { pesoFolhaKg } from '../lib/calc/papel.js'
 import { moeda, numero, dataFmt, unidadeFmt } from '../lib/formato.js'
 import { Alternar, Botao, Campo, Card, Entrada, Etiqueta, Indicador, Modal, Numero, Pagina, Selecao, Tabela } from '../components/ui.jsx'
 
-const TIPOS = { compra: ['Compra', 'verde'], producao_consumo: ['Consumo produção', 'azul'], producao_entrada: ['Produção', 'verde'], perda: ['Perda', 'vermelho'], ajuste: ['Ajuste', 'amarelo'], estorno: ['Estorno', 'cinza'] }
+const TIPOS = { compra: ['Compra', 'verde'], venda: ['Venda', 'azul'], producao_consumo: ['Consumo produção', 'azul'], producao_entrada: ['Produção', 'verde'], perda: ['Perda', 'vermelho'], ajuste: ['Ajuste', 'amarelo'], estorno: ['Estorno', 'cinza'] }
 
 export default function Estoque() {
   const { state, executar } = useDados()
@@ -19,8 +19,19 @@ export default function Estoque() {
   const materias = porId(state.materias_primas)
   const produtos = porId(state.produtos)
 
-  const valorMaterias = state.materias_primas.reduce((s, m) => s + (sm[m.id] || 0) * (custos[m.id]?.custoUnitarioBase || 0), 0)
-  const valorProdutos = state.produtos.reduce((s, p) => s + (sp[p.id] || 0) * (custeioProduto(state, p.id, { custos })?.custoPorPacote || 0), 0)
+  // Só o que está em uso: cadastros ativos (e algum arquivado que ainda tenha saldo).
+  // Excluídos e versões antigas ficam escondidos, a não ser que peça para ver.
+  const [verArquivados, setVerArquivados] = useState(false)
+  const emUso = (lista, saldos) =>
+    lista
+      .filter((x) => verArquivados || (!x.excluidoEm && (x.ativo !== false || Math.abs(saldos[x.id] || 0) > 1e-9)))
+      .sort((a, b) => a.nome.localeCompare(b.nome))
+  const listaMaterias = emUso(state.materias_primas, sm)
+  const listaProdutos = emUso(state.produtos, sp)
+  const arquivados = state.materias_primas.length + state.produtos.length - (verArquivados ? 0 : listaMaterias.length + listaProdutos.length)
+
+  const valorMaterias = listaMaterias.reduce((s, m) => s + (sm[m.id] || 0) * (custos[m.id]?.custoUnitarioBase || 0), 0)
+  const valorProdutos = listaProdutos.reduce((s, p) => s + (sp[p.id] || 0) * (custeioProduto(state, p.id, { custos })?.custoPorPacote || 0), 0)
 
   const movs = [...(verTudo ? state.movimentos_estoque : movimentosAtivos(state))]
     .filter((m) => !filtro || m.materiaId === filtro || m.produtoId === filtro)
@@ -51,9 +62,12 @@ export default function Estoque() {
         <Indicador rotulo="Produtos acabados (custo atual)" valor={moeda(valorProdutos, 2)} />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card titulo="Matérias-primas">
+        <Card
+          titulo="Matérias-primas"
+          acoes={(arquivados > 0 || verArquivados) && <Alternar rotulo="Mostrar arquivados" marcado={verArquivados} aoMudar={setVerArquivados} />}
+        >
           <Tabela
-            linhas={state.materias_primas}
+            linhas={listaMaterias}
             colunas={[
               { titulo: 'Item', valor: (m) => m.nome },
               {
@@ -72,7 +86,7 @@ export default function Estoque() {
         </Card>
         <Card titulo="Produtos acabados">
           <Tabela
-            linhas={state.produtos}
+            linhas={listaProdutos}
             colunas={[
               { titulo: 'Produto', valor: (p) => p.nome },
               { titulo: 'Saldo', direita: true, valor: (p) => `${numero(sp[p.id] || 0)} pacotes` },

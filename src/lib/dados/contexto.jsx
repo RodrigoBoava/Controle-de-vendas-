@@ -1,7 +1,7 @@
 // Liga o app ao banco. Usa Supabase quando o arquivo .env estiver configurado;
 // caso contrário, roda em "modo local" (dados salvos só neste navegador).
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import { bancoLocal, bancoSupabase } from './bancos.js'
 import { VAZIO } from './derivados.js'
@@ -70,8 +70,13 @@ export function DadosProvider({ children }) {
   }, [logado])
 
   /** Executa uma operação, mostra o erro (se houver) e recarrega os dados. */
+  // Trava contra toque duplo: enquanto uma gravação está em andamento, outra é ignorada
+  // (evita, por exemplo, cancelar a mesma venda ou compra duas vezes).
+  const ocupado = useRef(false)
   const executar = useCallback(
     async (fn, sucesso) => {
+      if (ocupado.current) return undefined
+      ocupado.current = true
       try {
         // Anota quais tabelas a operação gravou, para recarregar só elas.
         const tocadas = new Set()
@@ -90,6 +95,8 @@ export function DadosProvider({ children }) {
       } catch (e) {
         setAviso({ tipo: 'erro', texto: e.message })
         throw e
+      } finally {
+        ocupado.current = false
       }
     },
     [db, state, recarregar],

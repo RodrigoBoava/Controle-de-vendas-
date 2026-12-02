@@ -9,6 +9,7 @@ export const TIPOS_MATERIA = [
   { value: 'tinta', label: 'Tinta', curto: 'Tinta', cor: 'laranja' },
   { value: 'cola', label: 'Cola / adesivo', curto: 'Cola', cor: 'cinza' },
   { value: 'etiqueta', label: 'Etiqueta / rótulo', curto: 'Etiqueta', cor: 'cinza' },
+  { value: 'suporte', label: 'Suporte / mesinha', curto: 'Suporte', cor: 'laranja' },
   { value: 'caixa', label: 'Caixa / embalagem de transporte', curto: 'Caixa', cor: 'cinza' },
   { value: 'outro', label: 'Outro insumo', curto: 'Outro', cor: 'cinza' },
 ]

@@ -814,7 +814,10 @@ export async function cancelarVenda(db, state, vendaId, motivo) {
 export async function corrigirVenda(db, state, vendaId, v, motivo) {
   const cancel = montarCancelamentoVenda(state, vendaId, motivo || 'Correção')
   const fin = financeiroVendas(state)[vendaId]
-  const { lote, venda } = montarVenda(state, v, { substituiId: vendaId, recebimentosAnteriores: fin?.recebimentos || [] })
+  // "Vai pagar depois": tira o pagamento marcado na hora da venda (foi lançado por engano).
+  // Pagamentos registrados depois, pelo botão Receber, continuam valendo.
+  const anteriores = (fin?.recebimentos || []).filter((r) => v.pagamento === 'pago' || r.observacao !== 'Pago na venda')
+  const { lote, venda } = montarVenda(state, v, { substituiId: vendaId, recebimentosAnteriores: anteriores })
   await db.inserirLote([...cancel.lote, ...lote])
   return venda
 }

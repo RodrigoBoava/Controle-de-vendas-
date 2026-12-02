@@ -18,7 +18,7 @@ create table if not exists fornecedores (
 create table if not exists materias_primas (
   id uuid primary key,
   nome text not null,
-  tipo text not null check (tipo in ('papel', 'envelope', 'plastico', 'tinta', 'cola', 'etiqueta', 'caixa', 'outro')),
+  tipo text not null check (tipo in ('papel', 'envelope', 'plastico', 'tinta', 'cola', 'etiqueta', 'suporte', 'caixa', 'outro')),
   unidade_base text not null,
   largura_cm numeric,
   altura_cm numeric,
@@ -194,6 +194,7 @@ create table if not exists auditoria (
   criado_em timestamptz not null default now()
 );
 
+create unique index if not exists estornos_unico on estornos (entidade, entidade_id);
 create index if not exists idx_itens_materia on compra_itens (materia_id);
 create index if not exists idx_mov_materia on movimentos_estoque (materia_id);
 create index if not exists idx_mov_produto on movimentos_estoque (produto_id);

@@ -370,7 +370,7 @@ function FormVenda({ inicial, aoFechar }) {
               <Entrada value={v.observacao} onChange={(e) => setV({ ...v, observacao: e.target.value })} placeholder="Opcional" />
             </Campo>
             {v.corrigindo && (
-              <Campo rotulo="Motivo da correção *" ajuda="A versão anterior fica guardada no histórico. Pagamentos já recebidos são mantidos.">
+              <Campo rotulo="Motivo da correção *" ajuda="A versão anterior fica guardada no histórico. Pagamentos lançados pelo botão Receber são mantidos.">
                 <Entrada value={v.motivo} onChange={(e) => setV({ ...v, motivo: e.target.value })} placeholder="Ex.: quantidade errada" />
               </Campo>
             )}

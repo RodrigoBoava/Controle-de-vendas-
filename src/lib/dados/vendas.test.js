@@ -107,6 +107,26 @@ describe('vendas', () => {
     expect(saldoProdutos(st)[prod]).toBe(-8)
   })
 
+  it('corrigir para "vai pagar depois" tira o pagamento marcado por engano na venda', async () => {
+    const venda = await S.registrarVenda(db, st, { data: '2026-12-01', clienteId: cli, forma: 'pix', pagamento: 'pago', itens: [{ produtoId: prod, quantidade: 5, unidade: 'pacote', precoUnitario: 48 }] })
+    await recarregar()
+    expect(vendasAtivas(st)[0]).toMatchObject({ recebido: 240, status: 'pago' })
+    await S.corrigirVenda(db, st, venda.id, { data: '2026-12-01', clienteId: cli, forma: 'pix', pagamento: 'a_receber', itens: [{ produtoId: prod, quantidade: 5, unidade: 'pacote', precoUnitario: 48 }] }, 'vai pagar depois')
+    await recarregar()
+    const [v] = vendasAtivas(st)
+    expect(v).toMatchObject({ recebido: 0, status: 'a_receber' })
+    expect(saldoProdutos(st)[prod]).toBe(-5)
+  })
+
+  it('não deixa cancelar a mesma venda duas vezes', async () => {
+    const venda = await S.registrarVenda(db, st, { data: '2026-12-01', clienteId: cli, forma: 'pix', pagamento: 'pago', itens: [{ produtoId: prod, quantidade: 2, unidade: 'pacote', precoUnitario: 48 }] })
+    await recarregar()
+    await S.cancelarVenda(db, st, venda.id, 'teste')
+    await recarregar()
+    await expect(S.cancelarVenda(db, st, venda.id, 'de novo')).rejects.toThrow(/já foi cancelada/)
+    expect(saldoProdutos(st)[prod]).toBe(0)
+  })
+
   it('relatório do mês por produto, com desconto rateado e lucro', async () => {
     await S.registrarVenda(db, st, { data: '2026-12-01', clienteId: cli, forma: 'pix', pagamento: 'pago', desconto: 40, frete: 10, itens: [{ produtoId: prod, quantidade: 10, unidade: 'pacote', precoUnitario: 48 }] })
     await S.registrarVenda(db, st, { data: '2026-11-28', clienteId: cli, forma: 'pix', pagamento: 'pago', itens: [{ produtoId: prod, quantidade: 1, unidade: 'pacote', precoUnitario: 48 }] })
