@@ -173,7 +173,15 @@ export default function FichaTecnica() {
                           </Campo>
                         </>
                       ) : (
-                        <Campo rotulo={`Qtd. por pacote (${m?.unidadeBase || 'un'})`} className="sm:col-span-4">
+                        <Campo
+                          rotulo={`Quantos ${m?.unidadeBase || 'un'} vão em 1 pacote do produto`}
+                          className="sm:col-span-4"
+                          ajuda={
+                            Number(m?.unidadesPorPacote) > 0
+                              ? `Conte unidades soltas, não pacotes do fornecedor. Ex.: 1 pacote do fornecedor = ${numero(m.unidadesPorPacote)} ${m.unidadeBase || 'un'}.`
+                              : 'Conte unidades soltas, não pacotes do fornecedor.'
+                          }
+                        >
                           <Numero value={l.quantidadePorPacote} onChange={(v) => setLinha(i, { quantidadePorPacote: v })} />
                         </Campo>
                       )}

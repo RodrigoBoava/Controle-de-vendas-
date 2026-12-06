@@ -118,7 +118,19 @@ export function saldoMaterias(state) {
 }
 
 export function saldoProdutos(state) {
-  return saldos(state.movimentos_estoque, 'produtoId')
+  const base = saldos(state.movimentos_estoque, 'produtoId')
+  // Revenda: quantos pacotes dá para vender com a matéria-prima em estoque.
+  const revenda = state.produtos.filter((p) => p.revenda)
+  if (!revenda.length) return base
+  const sm = saldoMaterias(state)
+  const custos = custosVigentes(state)
+  for (const p of revenda) {
+    const linhas = (custeioProduto(state, p.id, { custos })?.linhas || []).filter((l) => l.tipo !== 'custo' && l.materiaId)
+    const porPacote = linhas.map((l) => ({ id: l.materiaId, q: l.quantidadeLiquida + l.quantidadeDesperdicio })).filter((x) => x.q > 0)
+    if (!porPacote.length) continue
+    base[p.id] = Math.floor(Math.min(...porPacote.map((x) => (sm[x.id] || 0) / x.q)) * 1000) / 1000 + (base[p.id] || 0)
+  }
+  return base
 }
 
 /** Análise de preço de um produto com o custo de hoje. */

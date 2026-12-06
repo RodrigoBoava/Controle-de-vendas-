@@ -263,8 +263,8 @@ function FormVenda({ inicial, aoFechar }) {
           <Campo rotulo="Data *">
             <Entrada type="date" value={v.data} onChange={(e) => setV({ ...v, data: e.target.value })} />
           </Campo>
-          <Campo rotulo="Nº do pedido / nota">
-            <Entrada value={v.numero} onChange={(e) => setV({ ...v, numero: e.target.value })} placeholder="Opcional" />
+          <Campo rotulo="Nº do pedido / nota" ajuda="Deixe em branco para o sistema numerar sozinho.">
+            <Entrada value={v.numero} onChange={(e) => setV({ ...v, numero: e.target.value })} placeholder="Automático" />
           </Campo>
         </div>
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { bancoMemoria } from './bancos.js'
-import { carregarEstado, financeiroVendas, saldoProdutos, vendasAtivas, recebimentosAtivos, porId } from './derivados.js'
+import { carregarEstado, financeiroVendas, saldoMaterias, saldoProdutos, vendasAtivas, recebimentosAtivos, porId } from './derivados.js'
 import * as S from './servicos.js'
 import { periodo, relatorioVendas, statusPagamento, inicioSemana } from '../calc/vendas.js'
 
@@ -125,6 +125,41 @@ describe('vendas', () => {
     await recarregar()
     await expect(S.cancelarVenda(db, st, venda.id, 'de novo')).rejects.toThrow(/já foi cancelada/)
     expect(saldoProdutos(st)[prod]).toBe(0)
+  })
+
+  it('produto de revenda sai direto da matéria-prima comprada, e o cancelamento devolve', async () => {
+    const forn = await S.salvarFornecedor(db, { nome: 'Fornecedor' })
+    await recarregar()
+    const env = await S.salvarMateria(db, st, { nome: 'Envelope', tipo: 'envelope', unidadeBase: 'un', unidadesPorPacote: 250 })
+    const revenda = await S.salvarProduto(db, { nome: 'Envelope', revenda: true, precoVenda: 65 })
+    await recarregar()
+    await S.registrarCompra(db, st, { fornecedorId: forn, data: '2026-11-01', itens: [{ materiaId: env, quantidade: 25000, unidade: 'un', precoUnitario: 0.1992 }] })
+    await recarregar()
+    await S.salvarFicha(db, st, { produtoId: revenda, unidadesPorPacote: 250, itens: [{ tipo: 'material', materiaId: env, quantidadePorPacote: 250 }] })
+    await recarregar()
+    expect(saldoProdutos(st)[revenda]).toBe(100)
+    const venda = await S.registrarVenda(db, st, { data: '2026-12-01', clienteId: cli, forma: 'pix', pagamento: 'pago', itens: [{ produtoId: revenda, quantidade: 2, unidade: 'pacote', precoUnitario: 65 }] })
+    await recarregar()
+    expect(saldoMaterias(st)[env]).toBe(24500)
+    expect(saldoProdutos(st)[revenda]).toBe(98)
+    await S.cancelarVenda(db, st, venda.id, 'teste')
+    await recarregar()
+    expect(saldoMaterias(st)[env]).toBe(25000)
+  })
+
+  it('revenda sem matéria-prima na ficha não deixa vender', async () => {
+    const revenda = await S.salvarProduto(db, { nome: 'Mesinha', revenda: true, precoVenda: 35 })
+    await recarregar()
+    await expect(S.registrarVenda(db, st, { data: '2026-12-01', clienteId: cli, forma: 'pix', pagamento: 'pago', itens: [{ produtoId: revenda, quantidade: 1, unidade: 'pacote', precoUnitario: 35 }] })).rejects.toThrow(/revenda/)
+  })
+
+  it('não aceita nº de pedido repetido, mas deixa editar a venda mantendo o número', async () => {
+    const a = await S.registrarVenda(db, st, { data: '2026-12-01', clienteId: cli, numero: '001', forma: 'pix', pagamento: 'pago', itens: [{ produtoId: prod, quantidade: 1, unidade: 'pacote', precoUnitario: 48 }] })
+    await recarregar()
+    await expect(S.registrarVenda(db, st, { data: '2026-12-01', clienteId: cli, numero: '001', forma: 'pix', pagamento: 'pago', itens: [{ produtoId: prod, quantidade: 1, unidade: 'pacote', precoUnitario: 48 }] })).rejects.toThrow(/Já existe/)
+    await S.corrigirVenda(db, st, a.id, { data: '2026-12-01', clienteId: cli, numero: '001', forma: 'pix', pagamento: 'a_receber', itens: [{ produtoId: prod, quantidade: 2, unidade: 'pacote', precoUnitario: 48 }] }, 'ajuste')
+    await recarregar()
+    expect(vendasAtivas(st)).toHaveLength(1)
   })
 
   it('relatório do mês por produto, com desconto rateado e lucro', async () => {

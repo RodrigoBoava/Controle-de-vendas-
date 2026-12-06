@@ -223,8 +223,8 @@ const CORES = {
   azul: 'bg-indigo-100 text-indigo-800',
 }
 
-export function Etiqueta({ cor = 'cinza', children }) {
-  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium no-underline ${CORES[cor]}`}>{children}</span>
+export function Etiqueta({ cor = 'cinza', className = '', children }) {
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium no-underline ${CORES[cor]} ${className}`}>{children}</span>
 }
 
 export const COR_NIVEL = { atencao: 'amarelo', critico: 'laranja', prejuizo: 'vermelho' }

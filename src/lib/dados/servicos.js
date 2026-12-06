@@ -107,6 +107,7 @@ export async function salvarProduto(db, p) {
     // Custo e preço informados direto no produto (R$ por pacote)
     custoBase: n(p.custoBase),
     precoVenda: n(p.precoVenda),
+    revenda: !!p.revenda,
     custosAdicionais: (p.custosAdicionais || [])
       .filter((a) => String(a?.descricao || '').trim() || Number(a?.valor) > 0)
       .map((a) => ({ descricao: String(a.descricao || '').trim(), valor: Number(a.valor) || 0 })),
@@ -729,11 +730,19 @@ function montarVenda(state, v, { substituiId = null, recebimentosAnteriores = []
   if (desconto > valorProdutos) throw erro('O desconto é maior que o valor dos produtos.')
   const valorTotal = arred(valorProdutos - desconto + frete, 2)
 
+  const numero = String(v.numero || '').trim()
+  const numeroAntigo = substituiId ? state.vendas.find((x) => x.id === substituiId)?.numero : null
+  if (numero && numero !== numeroAntigo) {
+    const est = new Set(state.estornos.filter((e) => e.entidade === 'vendas').map((e) => e.entidadeId))
+    const repetida = state.vendas.find((x) => x.numero === numero && x.id !== substituiId && !est.has(x.id))
+    if (repetida) throw erro(`Já existe uma venda com o nº ${numero}. Use outro número ou deixe em branco para o sistema numerar sozinho.`)
+  }
+
   const venda = {
     id: vendaId,
     data: v.data,
     clienteId: v.clienteId,
-    numero: String(v.numero || '').trim(),
+    numero,
     formaPagamento: v.forma,
     vencimento: v.pagamento === 'pago' ? null : v.vencimento || null,
     valorProdutos,
@@ -753,19 +762,19 @@ function montarVenda(state, v, { substituiId = null, recebimentosAnteriores = []
     recebimentos.push({ id: novoId(), vendaId, data: v.data, valor: arred(valorTotal - jaRecebido, 2), forma: v.forma, observacao: 'Pago na venda', criadoEm })
   }
 
-  const movs = itens.map((it) => ({
-    id: novoId(),
-    data: v.data,
-    materiaId: null,
-    produtoId: it.produtoId,
-    quantidade: -it.quantidadePacotes,
-    tipo: 'venda',
-    origemTipo: 'vendas',
-    origemId: vendaId,
-    custoUnitario: it.custoUnitario,
-    observacao: `Venda${venda.numero ? ` nº ${venda.numero}` : ''}`,
-    criadoEm,
-  }))
+  // Produto fabricado: sai do estoque de produto acabado.
+  // Produto de revenda: sai direto da matéria-prima comprada (pela ficha técnica).
+  const obs = `Venda${venda.numero ? ` nº ${venda.numero}` : ''}`
+  const movs = itens.flatMap((it) => {
+    const produto = produtos[it.produtoId]
+    if (!produto.revenda) {
+      return [{ id: novoId(), data: v.data, materiaId: null, produtoId: it.produtoId, quantidade: -it.quantidadePacotes, tipo: 'venda', origemTipo: 'vendas', origemId: vendaId, custoUnitario: it.custoUnitario, observacao: obs, criadoEm }]
+    }
+    const custeio = custeioProduto(state, produto.id, { custos })
+    const consumo = custeio ? custoProducao(custeio, it.quantidadePacotes).consumo.filter((c) => c.materiaId && c.quantidade > 0) : []
+    if (!consumo.length) throw erro(`"${produto.nome}" é de revenda: na ficha técnica, diga qual matéria-prima sai a cada pacote vendido.`)
+    return consumo.map((c) => ({ id: novoId(), data: v.data, materiaId: c.materiaId, produtoId: null, quantidade: -arred(c.quantidade, 6), tipo: 'venda', origemTipo: 'vendas', origemId: vendaId, custoUnitario: custos[c.materiaId]?.custoUnitarioBase ?? null, observacao: `${obs} · ${produto.nome}`, criadoEm }))
+  })
 
   const lote = [
     { tabela: 'vendas', linhas: [venda] },

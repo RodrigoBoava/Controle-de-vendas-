@@ -21,6 +21,7 @@ const NOVO = {
   margemMinimaPct: 30,
   margemCriticaPct: 15,
   margemAlvoPct: 35,
+  revenda: false,
   ativo: true,
 }
 
@@ -107,7 +108,7 @@ export default function Produtos() {
           aoClicar={(p) => setForm(paraForm(p))}
           vazio="Nenhum produto cadastrado."
           colunas={[
-            { titulo: 'Produto', valor: (p) => <span className="font-medium">{p.nome}</span> },
+            { titulo: 'Produto', valor: (p) => <span className="font-medium">{p.nome}{p.revenda && <Etiqueta cor="azul" className="ml-2">Revenda</Etiqueta>}</span> },
             { titulo: 'Categoria', valor: (p) => p.categoria || '—' },
             {
               titulo: 'Ficha',
@@ -171,6 +172,14 @@ export default function Produtos() {
               <Campo rotulo="Categoria" className="sm:col-span-3">
                 <Entrada value={form.categoria} onChange={(e) => setForm({ ...form, categoria: e.target.value })} />
               </Campo>
+
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm sm:col-span-3">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600" checked={!!form.revenda} onChange={(e) => setForm({ ...form, revenda: e.target.checked })} />
+                <span>
+                  <span className="font-medium text-slate-800">Produto de revenda</span>
+                  <span className="block text-slate-500">Compro pronto e revendo (ex.: envelope, mesinha). Não passa pela Produção: ao vender, sai direto do estoque da matéria-prima indicada na ficha técnica.</span>
+                </span>
+              </label>
 
               {/* custo e preço */}
               <p className="text-xs font-semibold uppercase text-indigo-600 sm:col-span-3">Custo e preço (por pacote)</p>

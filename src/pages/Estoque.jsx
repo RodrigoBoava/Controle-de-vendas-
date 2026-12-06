@@ -31,7 +31,8 @@ export default function Estoque() {
   const arquivados = state.materias_primas.length + state.produtos.length - (verArquivados ? 0 : listaMaterias.length + listaProdutos.length)
 
   const valorMaterias = listaMaterias.reduce((s, m) => s + (sm[m.id] || 0) * (custos[m.id]?.custoUnitarioBase || 0), 0)
-  const valorProdutos = listaProdutos.reduce((s, p) => s + (sp[p.id] || 0) * (custeioProduto(state, p.id, { custos })?.custoPorPacote || 0), 0)
+  // Revenda fica de fora: o valor dela já está na matéria-prima.
+  const valorProdutos = listaProdutos.filter((p) => !p.revenda).reduce((s, p) => s + (sp[p.id] || 0) * (custeioProduto(state, p.id, { custos })?.custoPorPacote || 0), 0)
 
   const movs = [...(verTudo ? state.movimentos_estoque : movimentosAtivos(state))]
     .filter((m) => !filtro || m.materiaId === filtro || m.produtoId === filtro)
@@ -88,8 +89,16 @@ export default function Estoque() {
           <Tabela
             linhas={listaProdutos}
             colunas={[
-              { titulo: 'Produto', valor: (p) => p.nome },
-              { titulo: 'Saldo', direita: true, valor: (p) => `${numero(sp[p.id] || 0)} pacotes` },
+              { titulo: 'Produto', valor: (p) => <>{p.nome}{p.revenda && <Etiqueta cor="azul" className="ml-2">Revenda</Etiqueta>}</> },
+              {
+                titulo: 'Saldo',
+                direita: true,
+                valor: (p) => (
+                  <span className={(sp[p.id] || 0) < 0 ? 'font-semibold text-red-600' : ''}>
+                    {numero(sp[p.id] || 0)} pacotes{p.revenda && <span className="block text-xs font-normal text-slate-400">pela matéria-prima</span>}
+                  </span>
+                ),
+              },
             ]}
           />
         </Card>

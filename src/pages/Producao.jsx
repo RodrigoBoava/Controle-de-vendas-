@@ -14,6 +14,8 @@ export default function Producao() {
   const [excluir, setExcluir] = useState(null)
   const [verExcluidas, setVerExcluidas] = useState(false)
   const produtos = porId(state.produtos)
+  // Só produtos fabricados (revenda não passa pela produção).
+  const fabricados = ativos(state.produtos).filter((p) => !p.revenda)
 
   const lista = [...state.producoes]
     .sort((a, b) => `${b.data}${b.criadoEm}`.localeCompare(`${a.data}${a.criadoEm}`))
@@ -30,7 +32,7 @@ export default function Producao() {
     <Pagina
       titulo="Produção"
       descricao="Cada produção grava o custo vigente na data (retrato). Mudanças futuras de preço de matéria-prima ou de ficha técnica não alteram produções já registradas. Ao editar ou excluir, a versão anterior fica no histórico com o motivo."
-      acoes={<Botao onClick={() => setForm({ produtoId: state.produtos[0]?.id || '', data: hojeISO(), pacotes: '', pacotesRefugados: '', perdasExtras: [], observacao: '' })}>+ Registrar produção</Botao>}
+      acoes={<Botao onClick={() => setForm({ produtoId: fabricados[0]?.id || '', data: hojeISO(), pacotes: '', pacotesRefugados: '', perdasExtras: [], observacao: '' })}>+ Registrar produção</Botao>}
     >
       <Card acoes={<Alternar rotulo="Mostrar excluídas e corrigidas" marcado={verExcluidas} aoMudar={setVerExcluidas} />}>
         <Tabela
@@ -80,6 +82,7 @@ export default function Producao() {
 }
 
 function NovaProducao({ form, setForm, state, executar }) {
+  const fabricados = ativos(state.produtos).filter((p) => !p.revenda)
   const custeio = form.produtoId ? custeioProduto(state, form.produtoId, { custos: custosVigentes(state, { ateData: form.data }) }) : null
   const saldos = saldoMaterias(state)
   const materias = porId(state.materias_primas)
@@ -97,7 +100,7 @@ function NovaProducao({ form, setForm, state, executar }) {
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <Campo rotulo="Produto *" className="sm:col-span-2">
-            <Selecao opcoes={ativos(state.produtos).map((p) => ({ value: p.id, label: p.nome }))} value={form.produtoId} onChange={(e) => setForm({ ...form, produtoId: e.target.value })} />
+            <Selecao opcoes={fabricados.map((p) => ({ value: p.id, label: p.nome }))} value={form.produtoId} onChange={(e) => setForm({ ...form, produtoId: e.target.value })} />
           </Campo>
           <Campo rotulo="Data *">
             <Entrada type="date" value={form.data} onChange={(e) => setForm({ ...form, data: e.target.value })} />

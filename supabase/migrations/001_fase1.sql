@@ -49,6 +49,7 @@ create table if not exists produtos (
   custo_base numeric,
   preco_venda numeric,
   custos_adicionais jsonb not null default '[]'::jsonb,
+  revenda boolean not null default false,
   ativo boolean not null default true,
   criado_em timestamptz not null default now()
 );
