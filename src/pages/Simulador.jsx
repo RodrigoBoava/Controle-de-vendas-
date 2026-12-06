@@ -20,10 +20,11 @@ function cenariosPadrao(preco) {
 export default function Simulador() {
   const { state } = useDados()
   const custos = custosVigentes(state)
-  const [produtoId, setProdutoId] = useState('')
+  // Abre já com o primeiro produto fabricado que tem ficha técnica, para não começar em branco.
+  const [produtoId, setProdutoId] = useState(() => ativos(state.produtos).find((p) => !p.revenda && custeioProduto(state, p.id, { custos }))?.id || '')
   const [ajustes, setAjustes] = useState(AJUSTES_ZERO)
   const [despesasFixas, setDespesasFixas] = useState('')
-  const [cenarios, setCenarios] = useState([])
+  const [cenarios, setCenarios] = useState(() => (produtoId ? cenariosPadrao(precoAtual(state, produtoId)?.preco) : []))
 
   const produto = state.produtos.find((p) => p.id === produtoId)
   const ajustesNum = useMemo(() => {

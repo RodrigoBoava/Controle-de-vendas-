@@ -9,6 +9,7 @@ import { linkMensagem, mensagemCobranca } from '../lib/cobranca.js'
 import { dadosEmpresa } from '../lib/dados/servicos.js'
 
 const mesAtual = () => hojeISO().slice(0, 7)
+const NOMES_MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
 export default function Painel() {
   const { state, executar, modo } = useDados()
@@ -29,6 +30,22 @@ export default function Painel() {
   const emp = dadosEmpresa(state)
   const hoje = hojeISO()
   const diasAtraso = (d) => Math.round((Date.parse(hoje) - Date.parse(d)) / 86400000)
+
+  // Últimos 6 meses (faturamento e lucro bruto) e comparação com o mês anterior.
+  const meses = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) - 1 - (5 - i), 1)
+    const chave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const vs = vendas.filter((v) => v.data.startsWith(chave))
+    const receita = vs.reduce((s, v) => s + v.valorTotal, 0)
+    const lucro = vs.reduce((s, v) => s + v.valorProdutos - v.desconto - v.custoTotal, 0)
+    return { chave, rotulo: NOMES_MES[d.getMonth()], receita, lucro }
+  })
+  const maiorMes = Math.max(1, ...meses.map((m) => m.receita))
+  const receitaMes = meses[5].receita
+  // Compara com o mesmo pedaço do mês passado (do dia 1 até o dia de hoje), para não assustar no começo do mês.
+  const diaHoje = hojeISO().slice(8, 10)
+  const receitaAnterior = vendas.filter((v) => v.data.startsWith(meses[4].chave) && v.data.slice(8, 10) <= diaHoje).reduce((s, v) => s + v.valorTotal, 0)
+  const variacao = receitaAnterior > 0 ? ((receitaMes - receitaAnterior) / receitaAnterior) * 100 : null
 
   const comprasMes = state.compras.filter((c) => c.data.startsWith(mes) && !est.has(`compras:${c.id}`))
   const prodMes = state.producoes.filter((p) => p.data.startsWith(mes) && !est.has(`producoes:${p.id}`))
@@ -59,14 +76,38 @@ export default function Painel() {
       )}
 
       {(vendas.length > 0 || state.clientes.length > 0) && (
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-          <Indicador rotulo="Vendas no mês" valor={moeda(vendasMes.reduce((s, v) => s + v.valorTotal, 0), 2)} detalhe={`${vendasMes.length} ${vendasMes.length === 1 ? 'venda' : 'vendas'}`} />
+        <div className="grade-indicadores grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+          <Indicador
+            rotulo="Vendas no mês"
+            valor={moeda(receitaMes, 2)}
+            detalhe={`${vendasMes.length} ${vendasMes.length === 1 ? 'venda' : 'vendas'}${variacao === null ? '' : ` · ${variacao >= 0 ? '+' : ''}${numero(variacao, 0)}% vs mesmo período do mês passado`}`}
+          />
           <Indicador rotulo="Lucro bruto no mês" valor={moeda(lucroMes, 2)} cor={lucroMes < 0 ? 'text-red-600' : 'text-emerald-700'} detalhe="vendas − custo dos produtos" />
           <Indicador rotulo="A receber" valor={moeda(aReceber, 2)} cor={vencido > 0 ? 'text-red-600' : aReceber > 0 ? 'text-indigo-700' : 'text-slate-900'} detalhe={vencido > 0 ? `${moeda(vencido, 2)} vencido` : 'nada vencido'} />
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {vendas.length > 0 && (
+        <Card titulo="Vendas dos últimos 6 meses">
+          <div className="flex h-40 items-end gap-2 sm:gap-4" role="img" aria-label={`Faturamento: ${meses.map((m) => `${m.rotulo} ${moeda(m.receita, 0)}`).join(', ')}`}>
+            {meses.map((m, i) => (
+              <div key={m.chave} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                <span className="text-[11px] font-medium tabular-nums text-slate-600">{m.receita ? moeda(m.receita, 0).replace('R$', '').trim() : ''}</span>
+                <div className="flex w-full flex-1 items-end justify-center">
+                  <div className={`w-full max-w-12 rounded-t-md ${i === 5 ? 'bg-indigo-600' : 'bg-indigo-200'}`} style={{ height: `${Math.max(2, (m.receita / maiorMes) * 100)}%` }} />
+                </div>
+                <span className={`text-xs ${i === 5 ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>{m.rotulo}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">
+            Lucro bruto no período: <strong className="text-emerald-700">{moeda(meses.reduce((s, m) => s + m.lucro, 0), 2)}</strong> · detalhes em{' '}
+            <Link to="/vendas/relatorio" className="text-indigo-600 underline">Relatório de vendas</Link>
+          </p>
+        </Card>
+      )}
+
+      <div className="grade-indicadores grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Indicador rotulo="Compras no mês" valor={moeda(comprasMes.reduce((s, c) => s + c.valorTotal, 0), 2)} detalhe={`${comprasMes.length} ${comprasMes.length === 1 ? 'nota' : 'notas'}`} />
         <Indicador rotulo="Produção no mês" valor={`${numero(prodMes.reduce((s, p) => s + p.pacotesBons, 0))} pct`} detalhe={`custo ${moeda(prodMes.reduce((s, p) => s + p.custoTotal, 0), 2)}`} />
         <Indicador rotulo="Perdas no mês" valor={moeda(perdasMes.reduce((s, x) => s + (x.custoTotal || 0), 0), 2)} cor="text-red-600" />

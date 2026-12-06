@@ -119,7 +119,7 @@ export default function RelatorioVendas() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grade-indicadores grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Indicador rotulo="Faturamento" valor={moeda(t.receita, 2)} detalhe={`${t.vendas} ${t.vendas === 1 ? 'venda' : 'vendas'} · ticket médio ${moeda(t.ticketMedio, 2)}`} />
         <Indicador rotulo="Lucro bruto" valor={moeda(t.lucroBruto, 2)} cor={t.lucroBruto < 0 ? 'text-red-600' : 'text-emerald-700'} detalhe={`margem ${pctFmt(t.margemPct)}`} />
         <Indicador rotulo="Pacotes vendidos" valor={numero(t.pacotes, 1)} detalhe={t.unidades ? `${numero(t.unidades, 0)} unidades` : null} />

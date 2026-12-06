@@ -76,12 +76,25 @@ export default function Clientes() {
                 return <span className={r.vencido ? 'font-semibold text-red-600' : 'text-indigo-700'}>{moeda(r.aReceber, 2)}</span>
               },
             },
-            { titulo: '', valor: (c) => <>{c.ativo === false && <Etiqueta>Arquivado</Etiqueta>} <AcoesCadastro tabela="clientes" item={c} aoEditar={setForm} /></> },
+            {
+              titulo: '',
+              valor: (c) => (
+                <div className="flex flex-wrap items-center justify-end gap-x-1">
+                  {c.ativo === false && <Etiqueta>Arquivado</Etiqueta>}
+                  {c.ativo !== false && (
+                    <Link to="/vendas" state={{ novaVenda: Date.now(), clienteId: c.id }} className="inline-flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium text-indigo-600 hover:bg-indigo-50 sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs">
+                      + Venda
+                    </Link>
+                  )}
+                  <AcoesCadastro tabela="clientes" item={c} aoEditar={setForm} />
+                </div>
+              ),
+            },
           ]}
         />
       </Card>
       <p className="text-sm text-slate-500">
-        Para registrar uma venda, vá em <Link className="text-indigo-600 underline" to="/vendas">Vendas</Link>.
+        Toque em “+ Venda” no cliente para já abrir a venda com ele, ou vá em <Link className="text-indigo-600 underline" to="/vendas">Vendas</Link>.
       </p>
 
       <Modal titulo={form?.id ? 'Editar cliente' : 'Novo cliente'} aberto={!!form} aoFechar={() => setForm(null)}>

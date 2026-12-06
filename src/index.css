@@ -1,5 +1,31 @@
 @import "tailwindcss";
 
+/* Identidade Nobre Embalagens: o "indigo" do sistema vira o azul-marinho da marca,
+   e "ouro" é o dourado da coroa (destaques). */
+@theme {
+  --color-indigo-50: #eef2f9;
+  --color-indigo-100: #dbe3f1;
+  --color-indigo-200: #b8c7e3;
+  --color-indigo-300: #8ca4cf;
+  --color-indigo-400: #5d7db6;
+  --color-indigo-500: #3a5f9e;
+  --color-indigo-600: #23467f;
+  --color-indigo-700: #1c3868;
+  --color-indigo-800: #172d53;
+  --color-indigo-900: #12233f;
+  --color-ouro-100: #f8edd0;
+  --color-ouro-400: #e2b653;
+  --color-ouro-500: #c9a24a;
+  --color-ouro-600: #a97e22;
+}
+
+/* Grade de indicadores: no celular (2 colunas), um card sozinho na última linha ocupa a largura toda. */
+@media (max-width: 1023px) {
+  .grade-indicadores > :last-child:nth-child(odd) {
+    grid-column: span 2 / span 2;
+  }
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

@@ -45,7 +45,7 @@ export default function Vendas() {
   const [ultimoAtalho, setUltimoAtalho] = useState(null)
   if (navState?.novaVenda && navState.novaVenda !== ultimoAtalho) {
     setUltimoAtalho(navState.novaVenda)
-    if (state.produtos.length) setForm(novaVenda())
+    if (state.produtos.length) setForm({ ...novaVenda(), clienteId: navState.clienteId || '' })
   }
 
   const hoje = hojeISO()
@@ -90,6 +90,15 @@ export default function Vendas() {
     })
   }
 
+  // Cliente que compra sempre a mesma coisa: abre uma venda nova, de hoje, com os mesmos itens e preços.
+  function repetir(v) {
+    const itens = v.itens
+      .filter((i) => produtos[i.produtoId] && !produtos[i.produtoId].excluidoEm && produtos[i.produtoId].ativo !== false)
+      .map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, unidade: i.unidade, precoUnitario: i.precoUnitario }))
+    setDetalhe(null)
+    setForm({ ...novaVenda(), clienteId: v.clienteId, itens: itens.length ? itens : [itemVazio()], frete: v.frete || '', forma: v.formaPagamento || 'pix' })
+  }
+
   return (
     <Pagina
       titulo="Vendas"
@@ -102,7 +111,7 @@ export default function Vendas() {
     >
       {!state.produtos.length && <Vazio>Cadastre seus produtos antes de registrar vendas.</Vazio>}
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+      <div className="grade-indicadores grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         <Indicador rotulo="Vendido no mês" valor={moeda(vendidoMes, 2)} detalhe={`${lista.filter((v) => v.data.startsWith(mes)).length} ${lista.filter((v) => v.data.startsWith(mes)).length === 1 ? 'venda' : 'vendas'}`} />
         <Indicador rotulo="A receber" valor={moeda(aReceber, 2)} cor={aReceber > 0 ? 'text-indigo-700' : 'text-slate-900'} detalhe={`${lista.filter((v) => v.saldo > 0.005).length} ${lista.filter((v) => v.saldo > 0.005).length === 1 ? 'venda' : 'vendas'} em aberto`} />
         <Indicador rotulo="Vencido" valor={moeda(vencido, 2)} cor={vencido > 0 ? 'text-red-600' : 'text-emerald-600'} detalhe={vencido > 0 ? 'cobrar clientes' : 'nada vencido'} />
@@ -158,6 +167,9 @@ export default function Vendas() {
                       </a>
                     )}
                     {v.saldo > 0.005 && <BotaoAcao onClick={() => setReceber({ vendaId: v.id, data: hoje, valor: Number(v.saldo.toFixed(2)), forma: v.formaPagamento, observacao: '' })}>Receber</BotaoAcao>}
+                    <BotaoAcao cor="neutro" onClick={() => repetir(v)} title="Nova venda de hoje com os mesmos itens">
+                      Repetir
+                    </BotaoAcao>
                     <BotaoAcao cor="neutro" onClick={() => editar(v)}>
                       Editar
                     </BotaoAcao>
