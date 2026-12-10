@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { useDados } from '../lib/dados/contexto.jsx'
@@ -8,6 +8,7 @@ import { numeroPedido, rotuloForma, STATUS } from '../lib/calc/vendas.js'
 import { dataFmt, formatarDocumento, moeda, numero, tipoDocumento } from '../lib/formato.js'
 import { linkMensagem, mensagemPedido, pixDaVenda } from '../lib/cobranca.js'
 import { Botao } from '../components/ui.jsx'
+import { baixarArquivo, gerarPdf, nomeArquivoPdf, podeCompartilharArquivo } from '../lib/pdfPedido.js'
 
 function Linha({ rotulo, valor, forte, cor = '' }) {
   return (
@@ -23,6 +24,10 @@ export default function Documento() {
   const { state } = useDados()
   const [qr, setQr] = useState('')
   const [copiado, setCopiado] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const [pdfPronto, setPdfPronto] = useState(null) // usado quando o navegador exige um 2º toque para compartilhar
+  const [aviso, setAviso] = useState('')
+  const folhaRef = useRef(null)
 
   const venda = state.vendas.find((v) => v.id === id)
   const emp = dadosEmpresa(state)
@@ -78,6 +83,49 @@ export default function Documento() {
 
   const textoWhats = mensagemPedido({ emp, venda, cliente, itens, produtos, saldo })
   const linkEnvio = linkMensagem(cliente.telefone, textoWhats)
+  const nomePdf = nomeArquivoPdf(`Pedido ${num} - ${emp.nome}`)
+
+  async function compartilhar(arquivo) {
+    try {
+      await navigator.share({ files: [arquivo], title: `Pedido ${num}`, text: textoWhats })
+      setPdfPronto(null)
+      setAviso('')
+    } catch (e) {
+      if (e?.name === 'AbortError') return // usuário fechou a janela de compartilhar
+      if (e?.name === 'NotAllowedError') {
+        // Demorou para gerar e o navegador perdeu o "toque": pede um 2º toque com o PDF já pronto
+        setPdfPronto(arquivo)
+        return
+      }
+      throw e
+    }
+  }
+
+  async function enviarWhatsapp() {
+    if (enviando) return
+    setAviso('')
+    const teste = new File([''], 'teste.pdf', { type: 'application/pdf' })
+    const celular = podeCompartilharArquivo(teste)
+
+    // No computador: abre o WhatsApp já (antes de gerar, para o navegador não bloquear a janela)
+    if (!celular) window.open(linkEnvio, '_blank', 'noopener')
+
+    setEnviando(true)
+    try {
+      const arquivo = await gerarPdf(folhaRef.current, nomePdf)
+      if (celular) {
+        await compartilhar(arquivo)
+      } else {
+        baixarArquivo(arquivo)
+        setAviso(`O PDF "${nomePdf}" foi baixado. No WhatsApp que abriu, clique no clipe (📎) › Documento e anexe o arquivo.`)
+      }
+    } catch (e) {
+      console.error(e)
+      setAviso('Não consegui gerar o PDF. Use "Imprimir / salvar PDF" e anexe o arquivo no WhatsApp.')
+    } finally {
+      setEnviando(false)
+    }
+  }
 
   return (
     <div className="min-h-dvh bg-slate-100 pb-[calc(2rem+env(safe-area-inset-bottom))] print:bg-white print:p-0">
@@ -96,11 +144,21 @@ export default function Documento() {
                 {copiado ? 'Pix copiado ✓' : 'Copiar Pix'}
               </Botao>
             )}
-            <a href={linkEnvio} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700 sm:min-h-9">
-              Enviar no WhatsApp
+            {pdfPronto ? (
+              <button type="button" onClick={() => compartilhar(pdfPronto)} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700 sm:min-h-9">
+                PDF pronto: toque para enviar
+              </button>
+            ) : (
+              <button type="button" onClick={enviarWhatsapp} disabled={enviando} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60 sm:min-h-9">
+                {enviando ? 'Gerando PDF…' : 'Enviar PDF no WhatsApp'}
+              </button>
+            )}
+            <a href={linkEnvio} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 sm:min-h-9" title="Envia só a mensagem com os itens e o Pix, sem o PDF">
+              Só texto
             </a>
           </div>
         </div>
+        {aviso && <p className="mx-auto mt-2 max-w-[210mm] rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800">{aviso}</p>}
         {!emp.pixChave && (
           <p className="mx-auto mt-2 max-w-[210mm] rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
             Sem chave Pix cadastrada: o pedido sai sem QR Code. <Link to="/empresa" className="font-medium underline">Cadastrar em Dados da empresa</Link>
@@ -109,7 +167,7 @@ export default function Documento() {
       </div>
 
       {/* Folha A4 */}
-      <article className="mx-auto mt-3 max-w-[210mm] bg-white p-5 text-[13px] leading-snug text-slate-800 shadow-sm sm:mt-6 sm:p-10 print:mt-0 print:max-w-none print:p-0 print:shadow-none">
+      <article ref={folhaRef} data-folha-pdf className="mx-auto mt-3 max-w-[210mm] bg-white p-5 text-[13px] leading-snug text-slate-800 shadow-sm sm:mt-6 sm:p-10 print:mt-0 print:max-w-none print:p-0 print:shadow-none">
         {sit !== 'ativa' && <p className="mb-4 rounded bg-red-50 p-2 text-center font-semibold text-red-700">VENDA {sit === 'corrigida' ? 'CORRIGIDA (existe uma versão mais nova)' : 'CANCELADA'}</p>}
 
         <header className="flex flex-col gap-4 border-b-2 border-[#1e3a5f] pb-4 sm:flex-row sm:items-center sm:justify-between print:flex-row print:items-center print:justify-between">
